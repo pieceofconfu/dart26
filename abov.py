@@ -5,8 +5,8 @@ from std_msgs.msg import Int32
 
 # -------------------------- KAMERA/GÖRÜŞ ALANI (FOV) AYARI --------------------------
 # Lütfen bu FOV değerlerini kullandığınız kameranın gerçek ölçümleriyle değiştirin.
-YATAY_FOV_DERECE = 60.0    # Kamera yatay görüş alanı (X Ekseni Kontrolü)
-DIKEY_FOV_DERECE = 45.0    # Kamera dikey görüş alanı (Y Ekseni Kontrolü)
+YATAY_FOV_DERECE = 30.0    # Kamera yatay görüş alanı (X Ekseni Kontrolü)
+DIKEY_FOV_DERECE = 10.0    # Kamera dikey görüş alanı (Y Ekseni Kontrolü)
 HASSASIYET_CARPANI = 1000 # Arduino'ya gönderilecek ölçek (10000.0'a bölerek geri alacak)
 # ----------------------------------------------------------------------------------
 
@@ -19,11 +19,11 @@ y_pub = rospy.Publisher('y_pos_topic', Int32, queue_size=1)
 # ------------------------------------------------------------------
 
 # 1. Modeli Yükle
-MODEL_YOLU = 'yolov8n.pt'
+MODEL_YOLU = '/home/merve/Music/best.pt'
 model = YOLO(MODEL_YOLU)
 
 # 2. Kamerayı Başlat
-cap = cv2.VideoCapture(0)
+cap = cv2.VideoCapture(2)
 
 if not cap.isOpened():
     print("HATA: Kamera açılamadı.")
