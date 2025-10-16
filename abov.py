@@ -2,19 +2,26 @@ import cv2
 from ultralytics import YOLO
 import rospy
 from std_msgs.msg import Int32 
+import math
 
-# -------------------------- KAMERA/GÖRÜŞ ALANI (FOV) AYARI --------------------------
-# Lütfen bu FOV değerlerini kullandığınız kameranın gerçek ölçümleriyle değiştirin.
-YATAY_FOV_DERECE = 30.0    # Kamera yatay görüş alanı (X Ekseni Kontrolü)
-DIKEY_FOV_DERECE = 10.0    # Kamera dikey görüş alanı (Y Ekseni Kontrolü)
-HASSASIYET_CARPANI = 1000 # Arduino'ya gönderilecek ölçek (10000.0'a bölerek geri alacak)
-# ----------------------------------------------------------------------------------
+# -------------------------- KRİTİK KATSAYILAR --------------------------
+# Bu katsayı, 1 derece için gereken adım sayısıdır. (1600 adım/tur)
+ADIM_BOLU_DERECE = 1600.0 / 360.0 # k ≈ 4.44444
+
+# CAN Bus'a tam tamsayı gönderildiği için, Arduino'daki ANGLE_DESCALER = 1.0 olmalıdır.
+# Bu değişken, hata mesajında kullanılmak üzere 1000'de tutulabilir.
+HASSASIYET_CARPANI = 1000 
+
+# Kamera/Görüş Alanı (FOV) Ayarı
+YATAY_FOV_DERECE = 25.0    # Kamera yatay görüş alanı (X Ekseni Kontrolü)
+DIKEY_FOV_DERECE = 8.0    # Kamera dikey görüş alanı (Y Ekseni Kontrolü)
+# ------------------------------------------------------------------
 
 # -------------------------- ROS KURULUMU --------------------------
-rospy.init_node('yolov8_derece_yayinci', anonymous=True)
-# X ekseni için (0x123) topuğı
+rospy.init_node('yolov8_adim_yayinci', anonymous=True)
+# X ekseni için (0x123)
 x_pub = rospy.Publisher('x_pos_topic', Int32, queue_size=1)
-# Y ekseni için (0x122) topuğı
+# Y ekseni için (0x122)
 y_pub = rospy.Publisher('y_pos_topic', Int32, queue_size=1) 
 # ------------------------------------------------------------------
 
@@ -23,7 +30,7 @@ MODEL_YOLU = '/home/merve/Music/best.pt'
 model = YOLO(MODEL_YOLU)
 
 # 2. Kamerayı Başlat
-cap = cv2.VideoCapture(2)
+cap = cv2.VideoCapture(0)
 
 if not cap.isOpened():
     print("HATA: Kamera açılamadı.")
@@ -35,7 +42,7 @@ yukseklik = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
 
 # Piksel Başına Derece Çarpanları
 DERECE_BOLU_PIKSEL_X = YATAY_FOV_DERECE / genislik
-DERECE_BOLU_PIKSEL_Y = DIKEY_FOV_DERECE / yukseklik # Yüksekliği kullanarak hesaplanır
+DERECE_BOLU_PIKSEL_Y = DIKEY_FOV_DERECE / yukseklik 
 
 # Ekranın Merkez (Orijin) Noktası
 merkez_x_int = int(genislik // 2)
@@ -57,16 +64,15 @@ while not rospy.is_shutdown():
     
     tespit_var = False
     
-    # Varsayılan sıfır komutu (tespit yoksa bu değerler gönderilir)
-    gonderilecek_delta_x_scaled = 0
-    gonderilecek_delta_y_scaled = 0
-    uzaklik_metni = "Delta Aci: 0.0000 deg (YOK)"
+    # Varsayılan sıfır komutu (tespit yoksa 0 adım gönderilir)
+    gonderilecek_delta_x_adim = 0
+    gonderilecek_delta_y_adim = 0
+    uzaklik_metni = "Adim: 0 (YOK)"
     
     
     for r in results:
         boxes = r.boxes
         
-        # Sadece ilk tespiti kullan
         if boxes:
             tespit_var = True
             box = boxes[0]
@@ -79,24 +85,25 @@ while not rospy.is_shutdown():
             class_name = model.names[cls]
             
             # --------------------------- PİKSEL -> DERECE ÇEVRİMİ ---------------------------
-            # X EKSENİ HESAPLAMA
+            # X EKSENİ HESAPLAMA (Delta Açı)
             delta_x_piksel = box_merkez_x_f - genislik / 2.0
             delta_aci_x = delta_x_piksel * DERECE_BOLU_PIKSEL_X
             
-            # Y EKSENİ HESAPLAMA
-            # OpenCV'de Y artışı aşağıdır. Y eksenini ters çeviriyoruz (Yukarı + olmalı)
+            # Y EKSENİ HESAPLAMA (Delta Açı - Yön çevrildi)
             delta_y_piksel = merkez_y_int - box_merkez_y_f 
             delta_aci_y = delta_y_piksel * DERECE_BOLU_PIKSEL_Y
             
-            # ---------------- ROS'A GÖNDERİLECEK ÖLÇEKLİ DEĞERLER ----------------
-            gonderilecek_delta_x_scaled = int(delta_aci_x * HASSASIYET_CARPANI)
-            gonderilecek_delta_y_scaled = int(delta_aci_y * HASSASIYET_CARPANI)
+            # --------------------------- DERECE -> ADIM ÇEVRİMİ ---------------------------
+            # Gecikmeyi azaltmak için bu hesaplama Python'a taşındı.
+            delta_adim_x_float = delta_aci_x * ADIM_BOLU_DERECE
+            delta_adim_y_float = delta_aci_y * ADIM_BOLU_DERECE
             
-            # --- Görselleştirme Değerleri (Ekrana Yazmak İçin) ---
-            gosterilecek_aci_x = gonderilecek_delta_x_scaled / HASSASIYET_CARPANI
-            gosterilecek_aci_y = gonderilecek_delta_y_scaled / HASSASIYET_CARPANI
+            # Tamsayı adıma yuvarla (Arduino'ya gönderilecek nihai değer)
+            gonderilecek_delta_x_adim = int(round(delta_adim_x_float))
+            gonderilecek_delta_y_adim = int(round(delta_adim_y_float))
             
-            uzaklik_metni = f"dX: {gosterilecek_aci_x:6.4f} deg | dY: {gosterilecek_aci_y:6.4f} deg"
+            # --- Görselleştirme Değerleri ---
+            uzaklik_metni = f"dX Adim: {gonderilecek_delta_x_adim} | dY Adim: {gonderilecek_delta_y_adim}"
             
             # Görselleştirme
             cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
@@ -104,11 +111,11 @@ while not rospy.is_shutdown():
             cv2.putText(frame, class_name, (x1, y1 - 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
             cv2.putText(frame, uzaklik_metni, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
 
-            break # İlk tespitten sonra döngüyü kır
+            break 
         
-    # Her zaman komut gönder (tespit olsa da olmasa da)
-    x_pub.publish(Int32(gonderilecek_delta_x_scaled))
-    y_pub.publish(Int32(gonderilecek_delta_y_scaled))
+    # Her zaman komut gönder (tespit olsa da olmasa da 0 adım gönderilir)
+    x_pub.publish(Int32(gonderilecek_delta_x_adim))
+    y_pub.publish(Int32(gonderilecek_delta_y_adim))
     
     # Görüntüyü Göster
     cv2.imshow('YOLOv8 Gercek Zamanli Tespit', frame)
