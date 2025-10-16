@@ -71,8 +71,9 @@ void loop() {
             
             // Adım Sinyali At
             digitalWrite(stepPin, HIGH);
-            delayMicroseconds(250); 
+            delayMicroseconds(300); 
             digitalWrite(stepPin, LOW);
+            delayMicroseconds(300); 
             
             remaining_steps--;        
             last_step_time = micros(); 
