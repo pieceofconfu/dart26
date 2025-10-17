@@ -1,81 +1,114 @@
 import cv2
 from ultralytics import YOLO
 import rospy
-from std_msgs.msg import Int32 
+from std_msgs.msg import Int32, Float32 
 import math
+import time 
+import numpy as np 
 
 # -------------------------- KRİTİK KATSAYILAR --------------------------
-# Bu katsayı, 1 derece için gereken adım sayısıdır. (1600 adım/tur)
-ADIM_BOLU_DERECE = 1600.0 / 360.0 # k ≈ 4.44444
-
-# CAN Bus'a tam tamsayı gönderildiği için, Arduino'daki ANGLE_DESCALER = 1.0 olmalıdır.
-# Bu değişken, hata mesajında kullanılmak üzere 1000'de tutulabilir.
+ADIM_BOLU_DERECE = 1600.0 / 360.0 
 HASSASIYET_CARPANI = 1000 
 
 # Kamera/Görüş Alanı (FOV) Ayarı
-YATAY_FOV_DERECE = 25.0    # Kamera yatay görüş alanı (X Ekseni Kontrolü)
-DIKEY_FOV_DERECE = 8.0    # Kamera dikey görüş alanı (Y Ekseni Kontrolü)
-# ------------------------------------------------------------------
+YATAY_FOV_DEĞERCE = 25.0    
+DIKEY_FOV_DEĞERCE = 8.0    
+
+# -------------------------- KALMAN KONTROL KATSAYILARI --------------------------
+# K_A: Agresiflik Katsayısı. (Gecikme telafisi için agresiflik)
+K_A = 1.2 
+
+# YÖN DÜZELTME KALDIRILDI (Varsayılan 1.0)
+YON_AYARI_X = 1.0 
+YON_AYARI_Y = 1.0 
+# ---------------------------------------------------------------------------------
+
+# -------------------------- KALMAN FİLTRESİ PARAMETRELERİ --------------------------
+Q = 1e-5 
+R = 1e-2 
+kalman_filter = None 
+# ---------------------------------------------------------------------------------
+
+# -------------------------- SANAL KONUM VE DURUM DEĞİŞKENLERİ --------------------------
+current_pos_steps_x = 0 
+current_pos_steps_y = 0 
+# -----------------------------------------------------------------------------------------
 
 # -------------------------- ROS KURULUMU --------------------------
 rospy.init_node('yolov8_adim_yayinci', anonymous=True)
-# X ekseni için (0x123)
 x_pub = rospy.Publisher('x_pos_topic', Int32, queue_size=1)
-# Y ekseni için (0x122)
 y_pub = rospy.Publisher('y_pos_topic', Int32, queue_size=1) 
+kalman_x_pub = rospy.Publisher('kalman_x_topic', Float32, queue_size=1)
+kalman_y_pub = rospy.Publisher('kalman_y_topic', Float32, queue_size=1)
 # ------------------------------------------------------------------
+
+# -------------------------- KALMAN FİLTRESİ BAŞLATMA FONKSİYONU --------------------------
+def initialize_kalman(initial_x, initial_y, Q, R):
+    kf = cv2.KalmanFilter(4, 2)
+    kf.transitionMatrix = np.array([[1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1, 0], [0, 0, 0, 1]], np.float32)
+    kf.measurementMatrix = np.array([[1, 0, 0, 0], [0, 1, 0, 0]], np.float32)
+    kf.processNoiseCov = np.eye(4, dtype=np.float32) * Q 
+    kf.measurementNoiseCov = np.eye(2, dtype=np.float32) * R 
+    kf.statePost = np.array([[initial_x], [initial_y], [0], [0]], np.float32)
+    return kf
+# -----------------------------------------------------------------------------------------
 
 # 1. Modeli Yükle
 MODEL_YOLU = '/home/merve/Music/best.pt'
 model = YOLO(MODEL_YOLU)
 
 # 2. Kamerayı Başlat
-cap = cv2.VideoCapture(0)
+cap = cv2.VideoCapture(2)
 
 if not cap.isOpened():
     print("HATA: Kamera açılamadı.")
     exit()
 
 # 3. Görüntü Boyutlarını Al
-genislik = cap.get(cv2.CAP_PROP_FRAME_WIDTH)
-yukseklik = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
+genislik = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+yukseklik = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
 # Piksel Başına Derece Çarpanları
-DERECE_BOLU_PIKSEL_X = YATAY_FOV_DERECE / genislik
-DERECE_BOLU_PIKSEL_Y = DIKEY_FOV_DERECE / yukseklik 
+DERECE_BOLU_PIKSEL_X = YATAY_FOV_DEĞERCE / genislik
+DERECE_BOLU_PIKSEL_Y = DIKEY_FOV_DEĞERCE / yukseklik 
 
 # Ekranın Merkez (Orijin) Noktası
-merkez_x_int = int(genislik // 2)
-merkez_y_int = int(yukseklik // 2)
-
-print(f"Görüntü Boyutları: {genislik}x{yukseklik}")
-print(f"Piksel Başına Derece (X): {DERECE_BOLU_PIKSEL_X:.4f}")
-print(f"Piksel Başına Derece (Y): {DERECE_BOLU_PIKSEL_Y:.4f}")
+merkez_x_f = genislik / 2.0
+merkez_y_f = yukseklik / 2.0
+merkez_x_int = int(merkez_x_f)
+merkez_y_int = int(merkez_y_f)
 
 while not rospy.is_shutdown():
+    
     ret, frame = cap.read()
-    frame = cv2.flip(frame, 1)
     
     if not ret:
         break
+        
+    frame = cv2.flip(frame, 1) # Yatay Çevirme (Flip) işlemi korunmuştur.
+    
+    gonderilecek_delta_x_adim = 0
+    gonderilecek_delta_y_adim = 0
+    kalman_aci_x = 0.0
+    kalman_aci_y = 0.0
+
+    # 1. KALMAN TAHMİNİ (PREDICT)
+    if kalman_filter:
+        kalman_filter.predict()
+        predicted_state = kalman_filter.predict()
+        cv2.circle(frame, (int(predicted_state[0, 0]), int(predicted_state[1, 0])), 5, (255, 0, 0), -1)
 
     results = model(frame, verbose=False, stream=True)
     cv2.circle(frame, (merkez_x_int, merkez_y_int), 5, (0, 255, 255), -1)
     
     tespit_var = False
     
-    # Varsayılan sıfır komutu (tespit yoksa 0 adım gönderilir)
-    gonderilecek_delta_x_adim = 0
-    gonderilecek_delta_y_adim = 0
-    uzaklik_metni = "Adim: 0 (YOK)"
-    
-    
     for r in results:
         boxes = r.boxes
         
         if boxes:
-            tespit_var = True
             box = boxes[0]
+            tespit_var = True
             
             x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
             box_merkez_x_f = (x1 + x2) / 2.0
@@ -84,40 +117,68 @@ while not rospy.is_shutdown():
             cls = int(box.cls[0])
             class_name = model.names[cls]
             
-            # --------------------------- PİKSEL -> DERECE ÇEVRİMİ ---------------------------
-            # X EKSENİ HESAPLAMA (Delta Açı)
-            delta_x_piksel = box_merkez_x_f - genislik / 2.0
-            delta_aci_x = delta_x_piksel * DERECE_BOLU_PIKSEL_X
+            # --- 2. KALMAN FİLTRESİNİ BAŞLAT (İlk Tespitte) ---
+            if kalman_filter is None:
+                kalman_filter = initialize_kalman(box_merkez_x_f, box_merkez_y_f, Q, R)
+                continue 
             
-            # Y EKSENİ HESAPLAMA (Delta Açı - Yön çevrildi)
-            delta_y_piksel = merkez_y_int - box_merkez_y_f 
-            delta_aci_y = delta_y_piksel * DERECE_BOLU_PIKSEL_Y
+            # --- 3. KALMAN ÖLÇÜMÜ (CORRECT) ---
+            measurement = np.array([[box_merkez_x_f], [box_merkez_y_f]], np.float32)
+            estimated_state = kalman_filter.correct(measurement)
             
-            # --------------------------- DERECE -> ADIM ÇEVRİMİ ---------------------------
-            # Gecikmeyi azaltmak için bu hesaplama Python'a taşındı.
-            delta_adim_x_float = delta_aci_x * ADIM_BOLU_DERECE
-            delta_adim_y_float = delta_aci_y * ADIM_BOLU_DERECE
+            filtered_x = estimated_state[0, 0]
+            filtered_y = estimated_state[1, 0]
             
-            # Tamsayı adıma yuvarla (Arduino'ya gönderilecek nihai değer)
-            gonderilecek_delta_x_adim = int(round(delta_adim_x_float))
-            gonderilecek_delta_y_adim = int(round(delta_adim_y_float))
+            # --------------------------- KALMAN KONTROLÜ (HATA KOMUTU) ---------------------------
             
-            # --- Görselleştirme Değerleri ---
-            uzaklik_metni = f"dX Adim: {gonderilecek_delta_x_adim} | dY Adim: {gonderilecek_delta_y_adim}"
+            # 1. Tahmin Edilen Pozisyondan Hata Hesapla (Filtrenin sonucu merkeze ne kadar uzak?)
+            error_piksel_x = filtered_x - merkez_x_f
+            error_piksel_y = merkez_y_f - filtered_y 
             
-            # Görselleştirme
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
-            cv2.circle(frame, (int(box_merkez_x_f), int(box_merkez_y_f)), 5, (0, 255, 0), -1)
-            cv2.putText(frame, class_name, (x1, y1 - 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-            cv2.putText(frame, uzaklik_metni, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+            # 2. Hata Komutuna Agresiflik (K_A) ve Varsayılan Yön (1.0) uygula
+            total_command_aci_x = (error_piksel_x * DERECE_BOLU_PIKSEL_X) * K_A * YON_AYARI_X
+            total_command_aci_y = (error_piksel_y * DERECE_BOLU_PIKSEL_Y) * K_A * YON_AYARI_Y
+            
+            # 3. Y EKSENİ DEAD BAND KONTROLÜ
+            if abs(total_command_aci_y) < 0.20:
+                total_command_aci_y = 0.0
 
+            # 4. ADIM ÇEVRİMİ
+            gonderilecek_delta_x_adim = int(round(total_command_aci_x * ADIM_BOLU_DERECE))
+            gonderilecek_delta_y_adim = int(round(total_command_aci_y * ADIM_BOLU_DERECE))
+            
+            # --------------------------- SANAL KONUM GÜNCELLEME ---------------------------
+            current_pos_steps_x += gonderilecek_delta_x_adim
+            current_pos_steps_y += gonderilecek_delta_y_adim
+            
+            # Yayınlanacak Kalman Açısı
+            kalman_aci_x = error_piksel_x * DERECE_BOLU_PIKSEL_X
+            kalman_aci_y = error_piksel_y * DERECE_BOLU_PIKSEL_Y
+            
+            # --- GÖRSELLEŞTİRME ---
+            konum_x_aci = current_pos_steps_x / ADIM_BOLU_DERECE
+            konum_y_aci = current_pos_steps_y / ADIM_BOLU_DERECE
+            
+            uzaklik_metni = f"dX:{gonderilecek_delta_x_adim} | dY:{gonderilecek_delta_y_adim}"
+            konum_metni = f"K-X:{kalman_aci_x:.2f}° | S-Y:{konum_y_aci:.2f}°"
+            
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+            cv2.circle(frame, (int(filtered_x), int(filtered_y)), 5, (0, 0, 255), -1) 
+            cv2.putText(frame, class_name, (x1, y1 - 40), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+            cv2.putText(frame, uzaklik_metni, (x1, y1 - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+            cv2.putText(frame, konum_metni, (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 100, 255), 2)
+            
             break 
         
-    # Her zaman komut gönder (tespit olsa da olmasa da 0 adım gönderilir)
+    if not boxes:
+        pass
+
     x_pub.publish(Int32(gonderilecek_delta_x_adim))
     y_pub.publish(Int32(gonderilecek_delta_y_adim))
     
-    # Görüntüyü Göster
+    kalman_x_pub.publish(Float32(kalman_aci_x))
+    kalman_y_pub.publish(Float32(kalman_aci_y))
+    
     cv2.imshow('YOLOv8 Gercek Zamanli Tespit', frame)
 
     if cv2.waitKey(1) & 0xFF == ord('q'):
