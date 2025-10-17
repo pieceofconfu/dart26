@@ -7,7 +7,7 @@ import time
 import numpy as np 
 
 # -------------------------- KRİTİK KATSAYILAR --------------------------
-ADIM_BOLU_DERECE = 1600.0 / 360.0 
+ADIM_BOLU_DERECE = 1600.0 / 360.0 # k ≈ 4.44444 (Dereceyi adıma çeviren katsayı)
 HASSASIYET_CARPANI = 1000 
 
 # Kamera/Görüş Alanı (FOV) Ayarı
@@ -15,17 +15,17 @@ YATAY_FOV_DEĞERCE = 25.0
 DIKEY_FOV_DEĞERCE = 8.0    
 
 # -------------------------- KALMAN KONTROL KATSAYILARI --------------------------
-# K_A: Agresiflik Katsayısı. (Gecikme telafisi için agresiflik)
-K_A = 1.2 
+# K_A: Agresiflik Katsayısı (Tüm komutun agresifliği. Sizin bulduğunuz 1.65 değeri)
+K_A = 1.65
 
-# YÖN DÜZELTME KALDIRILDI (Varsayılan 1.0)
+# YÖN DÜZELTME (Eğer motor ters gidiyorsa -1.0 yapılmalıdır)
 YON_AYARI_X = 1.0 
 YON_AYARI_Y = 1.0 
 # ---------------------------------------------------------------------------------
 
 # -------------------------- KALMAN FİLTRESİ PARAMETRELERİ --------------------------
-Q = 1e-5 
-R = 1e-2 
+Q = 0.001 # (1e-3) İşlem Gürültüsü (Hızlı tepki için)
+R = 0.04  # Ölçüm Gürültüsü (Stabilite için)
 kalman_filter = None 
 # ---------------------------------------------------------------------------------
 
@@ -58,7 +58,7 @@ MODEL_YOLU = '/home/merve/Music/best.pt'
 model = YOLO(MODEL_YOLU)
 
 # 2. Kamerayı Başlat
-cap = cv2.VideoCapture(2)
+cap = cv2.VideoCapture(2) 
 
 if not cap.isOpened():
     print("HATA: Kamera açılamadı.")
@@ -78,6 +78,8 @@ merkez_y_f = yukseklik / 2.0
 merkez_x_int = int(merkez_x_f)
 merkez_y_int = int(merkez_y_f)
 
+print(f"Görüntü Boyutları: {genislik}x{yukseklik}")
+
 while not rospy.is_shutdown():
     
     ret, frame = cap.read()
@@ -85,7 +87,7 @@ while not rospy.is_shutdown():
     if not ret:
         break
         
-    frame = cv2.flip(frame, 1) # Yatay Çevirme (Flip) işlemi korunmuştur.
+    frame = cv2.flip(frame, 1) 
     
     gonderilecek_delta_x_adim = 0
     gonderilecek_delta_y_adim = 0
@@ -132,28 +134,33 @@ while not rospy.is_shutdown():
             # --------------------------- KALMAN KONTROLÜ (HATA KOMUTU) ---------------------------
             
             # 1. Tahmin Edilen Pozisyondan Hata Hesapla (Filtrenin sonucu merkeze ne kadar uzak?)
+            # Bu, motorun P-komutunun kaynağıdır.
             error_piksel_x = filtered_x - merkez_x_f
             error_piksel_y = merkez_y_f - filtered_y 
             
-            # 2. Hata Komutuna Agresiflik (K_A) ve Varsayılan Yön (1.0) uygula
-            total_command_aci_x = (error_piksel_x * DERECE_BOLU_PIKSEL_X) * K_A * YON_AYARI_X
-            total_command_aci_y = (error_piksel_y * DERECE_BOLU_PIKSEL_Y) * K_A * YON_AYARI_Y
+            # 2. Hata Komutuna Agresiflik (K_A) ve Yön Ayarı Uygula
+            
+            # X EKSENİ KOMUTU
+            command_aci_x = (error_piksel_x * DERECE_BOLU_PIKSEL_X) * K_A * YON_AYARI_X
+            
+            # Y EKSENİ KOMUTU
+            command_aci_y = (error_piksel_y * DERECE_BOLU_PIKSEL_Y) * K_A * YON_AYARI_Y
             
             # 3. Y EKSENİ DEAD BAND KONTROLÜ
-            if abs(total_command_aci_y) < 0.20:
-                total_command_aci_y = 0.0
+            if abs(command_aci_y) < 0.20:
+                command_aci_y = 0.0
 
             # 4. ADIM ÇEVRİMİ
-            gonderilecek_delta_x_adim = int(round(total_command_aci_x * ADIM_BOLU_DERECE))
-            gonderilecek_delta_y_adim = int(round(total_command_aci_y * ADIM_BOLU_DERECE))
+            gonderilecek_delta_x_adim = int(round(command_aci_x * ADIM_BOLU_DERECE))
+            gonderilecek_delta_y_adim = int(round(command_aci_y * ADIM_BOLU_DERECE))
             
             # --------------------------- SANAL KONUM GÜNCELLEME ---------------------------
             current_pos_steps_x += gonderilecek_delta_x_adim
             current_pos_steps_y += gonderilecek_delta_y_adim
             
             # Yayınlanacak Kalman Açısı
-            kalman_aci_x = error_piksel_x * DERECE_BOLU_PIKSEL_X
-            kalman_aci_y = error_piksel_y * DERECE_BOLU_PIKSEL_Y
+            kalman_aci_x = (filtered_x - merkez_x_f) * DERECE_BOLU_PIKSEL_X
+            kalman_aci_y = (merkez_y_f - filtered_y) * DERECE_BOLU_PIKSEL_Y
             
             # --- GÖRSELLEŞTİRME ---
             konum_x_aci = current_pos_steps_x / ADIM_BOLU_DERECE
