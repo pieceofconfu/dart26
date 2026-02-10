@@ -45,7 +45,7 @@ class AnaPencere(QWidget):
         self.kamera_label.setObjectName("Kamera")
         self.kamera_label.setAlignment(Qt.AlignCenter)
         self.kamera_label.setFixedSize(1280, 720)
-        ana_layout.addWidget(self.kamera_label, 0, Qt.AlignBottom | Qt.AlignLeft)
+        ana_layout.addWidget(self.kamera_label, 0, Qt.AlignVCenter | Qt.AlignLeft)
 
         # 2. SAĞ: Kontrol Paneli
         sag_frame = QFrame()

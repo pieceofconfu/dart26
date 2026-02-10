@@ -31,4 +31,4 @@ class AsamaPaneli(BoxLayout):
 
     def asama_tiklandi(self, instance):
         print(f"{instance.text} Seçildi.")
-        # İleride buraya aşama değişince yapılacakları yazabilirsin.
+        
