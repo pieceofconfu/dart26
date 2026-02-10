@@ -22,3 +22,5 @@ RENK_YESIL = (0.17, 0.8, 0.44, 1)
 RENK_KIRMIZI = (0.9, 0.3, 0.2, 1)
 RENK_MAVI = (0.2, 0.6, 1, 1)
 RENK_TURUNCU = (1, 0.5, 0, 1)
+
+#github_api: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
