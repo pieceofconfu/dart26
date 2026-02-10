@@ -5,7 +5,8 @@ import serial
 import threading
 import re
 import config
-
+import rospy
+from sensor_msgs.msg import Range
 class DonanimYoneticisi:
     def __init__(self):
         # ROS Başlatma
@@ -13,6 +14,7 @@ class DonanimYoneticisi:
             rospy.init_node(config.ROS_NODE_NAME, anonymous=True)
             self.x_pub = rospy.Publisher('x_pos_topic', Int32, queue_size=1)
             self.y_pub = rospy.Publisher('y_pos_topic', Int32, queue_size=1)
+            self.msg = rospy.wait_for_message('/tfmini_ros_node/TFmini', Range, timeout=1.0)
             self.ros_aktif = True
         except Exception as e:
             print(f"ROS Hatası (Sanal ortamda mısın?): {e}")
@@ -52,6 +54,23 @@ class DonanimYoneticisi:
                             self.joy_y = int((ham_y - 50) / 10)
         except Exception as e:
             print(f"Seri Port Bağlantı Hatası: {e}")
+            
+    # def lidar_distance(self):
+    #     # rospy.init_node('range_listener', anonymous=True)
 
+    #     previous_distance = None
+    #     rate = rospy.Rate(1000)  # 10 Hz = 0.1 saniyede bir
+
+    #     while not rospy.is_shutdown():
+    #         try:
+    #             current_distance = self.msg.range
+    #             # print(current_distance)
+    #             return current_distance
+    #         except rospy.ROSException:
+    #             rospy.logwarn("Veri alınamadı (timeout).")
+                
+
+        
+        
     def kapat(self):
         self.seri_thread_calisiyor = False

@@ -12,9 +12,15 @@ from core.hardware import DonanimYoneticisi
 class AnaPencere(QWidget):
     def __init__(self):
         super().__init__()
+        # --- MODÜLLER ---
+        self.vision = GoruntuIsleyici()
+        self.hardware = DonanimYoneticisi()
+        self.sistem_aktif = False
+        self.takip_modu = False # Sadece Aşama 2'de True olacak
         self.setWindowTitle("DART 2026 | GÖREV KONTROL MERKEZİ")
         self.setWindowIcon(QIcon(config.LOGO_YOLU))
         self.setWindowState(Qt.WindowMaximized)
+        # self.mesafe = self.hardware.lidar_distance() 
         
         # --- STİL (Modern Dark Mode) ---
         self.setStyleSheet("""
@@ -30,11 +36,7 @@ class AnaPencere(QWidget):
             QPushButton#Acil { background-color: #D65A31; }
         """)
 
-        # --- MODÜLLER ---
-        self.vision = GoruntuIsleyici()
-        self.hardware = DonanimYoneticisi()
-        self.sistem_aktif = False
-        self.takip_modu = False # Sadece Aşama 2'de True olacak
+
 
         # --- DÜZEN (LAYOUT) ---
         ana_layout = QHBoxLayout(self)
@@ -42,11 +44,21 @@ class AnaPencere(QWidget):
         ana_layout.setSpacing(15)
 
         # 1. SOL: Kamera Alanı
+        sol_widget = QWidget()
+        sol_layout = QVBoxLayout(sol_widget)
+        sol_layout.setContentsMargins(0, 0, 0, 0)
+
+        # self.lbl_mesafe = QLabel(f"MESAFE: {self.mesafe:.2f}m")
+        self.lbl_mesafe = QLabel("MESAFE: 0m")
+        self.lbl_mesafe.setStyleSheet("font-size: 24px; font-weight: bold; color: #00ADB5; margin-bottom: 5px;")
+        sol_layout.addWidget(self.lbl_mesafe)
+
         self.kamera_label = QLabel("Kamera ve Sistem Başlatılıyor...")
         self.kamera_label.setObjectName("Kamera")
         self.kamera_label.setAlignment(Qt.AlignCenter)
         self.kamera_label.setFixedSize(1280, 720)
-        ana_layout.addWidget(self.kamera_label, 0, Qt.AlignVCenter | Qt.AlignLeft)
+        sol_layout.addWidget(self.kamera_label)
+        ana_layout.addWidget(sol_widget, 0, Qt.AlignVCenter | Qt.AlignLeft)
 
         # 2. SAĞ: Kontrol Paneli
         sag_frame = QFrame()
@@ -129,7 +141,11 @@ class AnaPencere(QWidget):
     @Slot(int, int)
     def veri_isleme(self, x, y):
         """Thread'den gelen koordinatları sadece takip modundaysa donanıma ilet"""
+        # self.mesafe = self.hardware.lidar_distance()
+        self.lbl_mesafe.setText(f"MESAFE: {self.mesafe:.2f}m")          
         if self.takip_modu:
+            # self.mesafe = self.hardware.lidar_distance()
+            self.lbl_mesafe.setText(f"MESAFE: {self.mesafe:.2f}m")      
             self.hardware.veri_gonder(x, y)
 
     def asama_degistir(self, asama_no):
