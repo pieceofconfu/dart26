@@ -1,5 +1,6 @@
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QPushButton
 from PySide6.QtCore import Qt
+from core.camera_thread import VideoThread
 
 class AsamaPaneli(QWidget):
     def __init__(self, parent=None):
@@ -47,3 +48,11 @@ class AsamaPaneli(QWidget):
 
     def asama_tiklandi(self, text):
         print(f"{text} Seçildi.")
+        if "ASAMA 2" in text:
+            self.stage_2()
+            self.btn_asama2.setText("TAKIP AKTIF...")
+            self.btn_asama2.setStyleSheet("background-color: #4CAF50; color: white; padding: 8px;")
+            
+    def stage_2():
+        pass
+        

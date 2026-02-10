@@ -6,6 +6,7 @@ import numpy as np
 class VideoThread(QThread):
     # Arayüze "Resim Hazır" sinyali (İçinde QImage taşır)
     goruntu_sinyali = Signal(QImage)
+    veri_sinyali = Signal(int, int) # X ve Y koordinatlarını taşıyan sinyal
 
     def __init__(self, vision_module, cam_id=0):
         super().__init__()
@@ -32,7 +33,8 @@ class VideoThread(QThread):
                 
                 # 2. Görüntü İşleme / Hedef Tespiti (Ağır işlem burada yapılır)
                 # frame, x, y döner. Arayüz x ve y'yi vision nesnesinden okuyabilir.
-                frame, _, _ = self.vision.hedef_tespit(frame, w, h)
+                frame, out_x, out_y = self.vision.hedef_tespit(frame, w, h)
+                self.veri_sinyali.emit(out_x, out_y)
 
                 # 3. OpenCV (BGR) -> Qt (RGB) Renk Dönüşümü
                 rgb_image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)

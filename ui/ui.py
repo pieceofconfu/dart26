@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, Slot
 import config
 from core.camera_thread import VideoThread
 from core.vision import GoruntuIsleyici
-# Hardware modülün varsa buraya ekle: from core.hardware import DonanimYoneticisi
+from core.hardware import DonanimYoneticisi
 
 class AnaPencere(QWidget):
     def __init__(self):
@@ -32,8 +32,9 @@ class AnaPencere(QWidget):
 
         # --- MODÜLLER ---
         self.vision = GoruntuIsleyici()
-        # self.hardware = DonanimYoneticisi() # İleride açarsın
+        self.hardware = DonanimYoneticisi()
         self.sistem_aktif = False
+        self.takip_modu = False # Sadece Aşama 2'de True olacak
 
         # --- DÜZEN (LAYOUT) ---
         ana_layout = QHBoxLayout(self)
@@ -50,6 +51,7 @@ class AnaPencere(QWidget):
         # 2. SAĞ: Kontrol Paneli
         sag_frame = QFrame()
         sag_frame.setObjectName("Panel")
+        sag_frame.setFixedWidth(450) # Paneli daralt (Genişlik ayarı)
         sag_layout = QVBoxLayout(sag_frame)
         sag_layout.setContentsMargins(20, 30, 20, 30)
         
@@ -78,6 +80,7 @@ class AnaPencere(QWidget):
         # Butonlar
         self.btn_baslat = QPushButton("SİSTEMİ BAŞLAT")
         self.btn_baslat.setMinimumHeight(50)
+        self.btn_baslat.setMinimumHeight(65) # Yüksekliği artır
         self.btn_baslat.clicked.connect(self.sistem_tetikle)
         sag_layout.addWidget(self.btn_baslat)
 
@@ -87,6 +90,15 @@ class AnaPencere(QWidget):
         self.btn_asama1 = QPushButton("AŞAMA 1: ARAMA")
         self.btn_asama2 = QPushButton("AŞAMA 2: KİLİTLENME")
         self.btn_asama3 = QPushButton("AŞAMA 3: İMHA")
+        
+        # Butonların boyunu uzat (Yükseklik ayarı)
+        self.btn_asama1.setMinimumHeight(65)
+        self.btn_asama2.setMinimumHeight(65)
+        self.btn_asama3.setMinimumHeight(65)
+
+        self.btn_asama1.clicked.connect(lambda: self.asama_degistir(1))
+        self.btn_asama2.clicked.connect(lambda: self.asama_degistir(2))
+        self.btn_asama3.clicked.connect(lambda: self.asama_degistir(3))
         
         sag_layout.addWidget(self.btn_asama1)
         sag_layout.addWidget(self.btn_asama2)
@@ -99,6 +111,7 @@ class AnaPencere(QWidget):
         # Config dosyasındaki ID'yi kullanıyoruz
         self.thread = VideoThread(self.vision, cam_id=config.KAMERA_ID)
         self.thread.goruntu_sinyali.connect(self.goruntu_guncelle)
+        self.thread.veri_sinyali.connect(self.veri_isleme)
         self.thread.start()
 
     @Slot(QImage)
@@ -112,6 +125,20 @@ class AnaPencere(QWidget):
             Qt.KeepAspectRatio, 
             Qt.SmoothTransformation
         ))
+
+    @Slot(int, int)
+    def veri_isleme(self, x, y):
+        """Thread'den gelen koordinatları sadece takip modundaysa donanıma ilet"""
+        if self.takip_modu:
+            self.hardware.veri_gonder(x, y)
+
+    def asama_degistir(self, asama_no):
+        if asama_no == 2:
+            self.takip_modu = True
+            self.lbl_durum.setText("DURUM: HEDEF TAKİBİ AKTİF")
+        else:
+            self.takip_modu = False
+            self.lbl_durum.setText(f"DURUM: AŞAMA {asama_no} SEÇİLDİ")
 
     def sistem_tetikle(self):
         self.sistem_aktif = not self.sistem_aktif
@@ -129,4 +156,5 @@ class AnaPencere(QWidget):
     def closeEvent(self, event):
         """Pencere kapanırken Thread'i durdur"""
         self.thread.stop()
+        self.hardware.kapat()
         event.accept()
