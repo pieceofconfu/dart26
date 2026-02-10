@@ -1,0 +1,132 @@
+from PySide6.QtWidgets import (QWidget, QLabel, QVBoxLayout, QHBoxLayout, 
+                               QPushButton, QFrame, QGridLayout)
+from PySide6.QtGui import QPixmap, QImage, QIcon
+from PySide6.QtCore import Qt, Slot
+
+# Kendi modüllerimiz
+import config
+from core.camera_thread import VideoThread
+from core.vision import GoruntuIsleyici
+# Hardware modülün varsa buraya ekle: from core.hardware import DonanimYoneticisi
+
+class AnaPencere(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("DART 2026 | GÖREV KONTROL MERKEZİ")
+        self.setWindowIcon(QIcon(config.LOGO_YOLU))
+        self.setWindowState(Qt.WindowMaximized)
+        
+        # --- STİL (Modern Dark Mode) ---
+        self.setStyleSheet("""
+            QWidget { background-color: #121212; color: #E0E0E0; font-family: 'Segoe UI'; }
+            QLabel#Baslik { font-size: 20px; font-weight: bold; color: #00ADB5; }
+            QLabel#Kamera { border: 2px solid #393E46; border-radius: 10px; background-color: #000; }
+            QFrame#Panel { background-color: #222831; border-radius: 15px; }
+            QPushButton { 
+                background-color: #393E46; color: white; border-radius: 8px; 
+                padding: 10px; font-weight: bold; font-size: 14px;
+            }
+            QPushButton:hover { background-color: #00ADB5; color: black; }
+            QPushButton#Acil { background-color: #D65A31; }
+        """)
+
+        # --- MODÜLLER ---
+        self.vision = GoruntuIsleyici()
+        # self.hardware = DonanimYoneticisi() # İleride açarsın
+        self.sistem_aktif = False
+
+        # --- DÜZEN (LAYOUT) ---
+        ana_layout = QHBoxLayout(self)
+        ana_layout.setContentsMargins(15, 15, 15, 15)
+        ana_layout.setSpacing(15)
+
+        # 1. SOL: Kamera Alanı
+        self.kamera_label = QLabel("Kamera ve Sistem Başlatılıyor...")
+        self.kamera_label.setObjectName("Kamera")
+        self.kamera_label.setAlignment(Qt.AlignCenter)
+        self.kamera_label.setFixedSize(1280, 720)
+        ana_layout.addWidget(self.kamera_label, 0, Qt.AlignBottom | Qt.AlignLeft)
+
+        # 2. SAĞ: Kontrol Paneli
+        sag_frame = QFrame()
+        sag_frame.setObjectName("Panel")
+        sag_layout = QVBoxLayout(sag_frame)
+        sag_layout.setContentsMargins(20, 30, 20, 30)
+        
+        # Sağ Panel İçeriği
+        lbl_logo = QLabel()
+        lbl_logo.setAlignment(Qt.AlignCenter)
+        pix_logo = QPixmap(config.LOGO_YOLU)
+        if not pix_logo.isNull():
+            lbl_logo.setPixmap(pix_logo.scaled(250, 250, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        sag_layout.addWidget(lbl_logo)
+        
+        lbl_baslik = QLabel("KONTROL PANELİ")
+        lbl_baslik.setObjectName("Baslik")
+        lbl_baslik.setAlignment(Qt.AlignCenter)
+        sag_layout.addWidget(lbl_baslik)
+        
+        sag_layout.addSpacing(20)
+
+        # Bilgi Etiketleri
+        self.lbl_durum = QLabel("DURUM: BEKLEMEDE")
+        self.lbl_durum.setStyleSheet("font-size: 16px; color: #FFD369;")
+        sag_layout.addWidget(self.lbl_durum)
+
+        sag_layout.addSpacing(30)
+
+        # Butonlar
+        self.btn_baslat = QPushButton("SİSTEMİ BAŞLAT")
+        self.btn_baslat.setMinimumHeight(50)
+        self.btn_baslat.clicked.connect(self.sistem_tetikle)
+        sag_layout.addWidget(self.btn_baslat)
+
+        sag_layout.addSpacing(10)
+
+        # Aşama Butonları
+        self.btn_asama1 = QPushButton("AŞAMA 1: ARAMA")
+        self.btn_asama2 = QPushButton("AŞAMA 2: KİLİTLENME")
+        self.btn_asama3 = QPushButton("AŞAMA 3: İMHA")
+        
+        sag_layout.addWidget(self.btn_asama1)
+        sag_layout.addWidget(self.btn_asama2)
+        sag_layout.addWidget(self.btn_asama3)
+
+        sag_layout.addStretch() # Kalan boşluğu aşağı it
+        ana_layout.addWidget(sag_frame, 1) # Geri kalan alanı kapla
+
+        # --- THREAD BAŞLATMA ---
+        # Config dosyasındaki ID'yi kullanıyoruz
+        self.thread = VideoThread(self.vision, cam_id=config.KAMERA_ID)
+        self.thread.goruntu_sinyali.connect(self.goruntu_guncelle)
+        self.thread.start()
+
+    @Slot(QImage)
+    def goruntu_guncelle(self, qt_img):
+        """Thread'den gelen görüntüyü ekrana basar"""
+        pixmap = QPixmap.fromImage(qt_img)
+        # Görüntüyü etikete sığdır (Orantılı)
+        self.kamera_label.setPixmap(pixmap.scaled(
+            self.kamera_label.width(), 
+            self.kamera_label.height(), 
+            Qt.KeepAspectRatio, 
+            Qt.SmoothTransformation
+        ))
+
+    def sistem_tetikle(self):
+        self.sistem_aktif = not self.sistem_aktif
+        if self.sistem_aktif:
+            self.btn_baslat.setText("SİSTEMİ DURDUR")
+            self.btn_baslat.setObjectName("Acil") # Kırmızı stil
+            self.btn_baslat.setStyleSheet("background-color: #D65A31;") # Anlık renk değişimi
+            self.lbl_durum.setText("DURUM: OTONOM AKTİF")
+        else:
+            self.btn_baslat.setText("SİSTEMİ BAŞLAT")
+            self.btn_baslat.setObjectName("") # Normal stil
+            self.btn_baslat.setStyleSheet("") 
+            self.lbl_durum.setText("DURUM: MANUEL MOD")
+
+    def closeEvent(self, event):
+        """Pencere kapanırken Thread'i durdur"""
+        self.thread.stop()
+        event.accept()
