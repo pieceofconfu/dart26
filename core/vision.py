@@ -1,50 +1,55 @@
-# core/vision.py
 import cv2
 from ultralytics import YOLO
 import config
 
 class GoruntuIsleyici:
     def __init__(self):
-        print(f"YOLO Modeli Yükleniyor: {config.MODEL_YOLU}")
         self.model = YOLO(config.MODEL_YOLU)
         
     def hedef_tespit(self, frame, cam_w, cam_h):
-        """
-        Frame alır, (out_x, out_y) ve çizim yapılmış frame döndürür.
-        """
         out_x, out_y = 0, 0
-        
-        # YOLO Tahmini (Stream=True daha hızlıdır)
         results = self.model(frame, verbose=False, stream=True)
         
+        tespitler = []
+        cx_ekran, cy_ekran = cam_w / 2.0, cam_h / 2.0
+
         for r in results:
-            if r.boxes:
-                # En yüksek güvenilirlikli kutuyu al
-                box = r.boxes[0]
+            for box in r.boxes:
+                # Koordinatları al
                 x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
-                
-                # Merkez hesapla
                 bx, by = (x1 + x2) / 2.0, (y1 + y2) / 2.0
                 
-                # Merkeze olan uzaklık (Piksel cinsinden)
-                dx = bx - (cam_w / 2.0)
-                dy = (cam_h / 2.0) - by
+                # Merkeze olan Öklid mesafesini hesapla (Sort kriteri)
+                mesafe = ((bx - cx_ekran)**2 + (by - cy_ekran)**2)**0.5
                 
-                # Açısal dönüşüm (Step motor adımı)
-                out_x = int(round(dx * (config.YATAY_FOV_DERECE / cam_w) * config.ADIM_BOLU_DERECE))
-                out_y = int(round(dy * (config.DIKEY_FOV_DERECE / cam_h) * config.ADIM_BOLU_DERECE))
-                
-                # Ekrana çiz
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-                
-                # İlk bulunanı alıp döngüden çıkıyoruz (Tek hedef takibi)
-                break
-        
-        # Sabit Nişangah (Crosshair) - Ekranın Tam Ortasına
-        cx = int(cam_w / 2)
-        cy = int(cam_h / 2)
-        cv2.line(frame, (cx - 20, cy), (cx + 20, cy), (0, 0, 255), 2) # Yatay
-        cv2.line(frame, (cx, cy - 20), (cx, cy + 20), (0, 0, 255), 2) # Dikey
-        cv2.circle(frame, (cx, cy), 15, (0, 0, 255), 2) # Daire
+                tespitler.append({
+                    "coords": (x1, y1, x2, y2),
+                    "center": (bx, by),
+                    "dist": mesafe
+                })
 
+        # SORT İŞLEMİ: Mesafeye göre küçükten büyüğe sırala
+        if tespitler:
+            tespitler.sort(key=lambda x: x["dist"])
+            hedef = tespitler[0] # En yakın olanı al
+            
+            x1, y1, x2, y2 = hedef["coords"]
+            bx, by = hedef["center"]
+
+            # Açısal hesaplamalar
+            dx = bx - cx_ekran
+            dy = cy_ekran - by
+            out_x = int(round(dx * (config.YATAY_FOV_DERECE / cam_w) * config.ADIM_BOLU_DERECE))
+            out_y = int(round(dy * (config.DIKEY_FOV_DERECE / cam_h) * config.ADIM_BOLU_DERECE))
+            
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+            cv2.putText(frame, "KILITLENDI", (x1, y1-10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0,255,0), 2)
+
+        # Nişangah çizimi (Aynı kalıyor)
+        self._nisangah_ciz(frame, int(cx_ekran), int(cy_ekran))
         return frame, out_x, out_y
+
+    def _nisangah_ciz(self, frame, cx, cy):
+        cv2.line(frame, (cx - 20, cy), (cx + 20, cy), (0, 0, 255), 2)
+        cv2.line(frame, (cx, cy - 20), (cx, cy + 20), (0, 0, 255), 2)
+        cv2.circle(frame, (cx, cy), 15, (0, 0, 255), 2)

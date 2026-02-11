@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QWidget, QLabel, QVBoxLayout, QHBoxLayout, 
-                               QPushButton, QFrame, QGridLayout)
+                               QPushButton, QFrame)
 from PySide6.QtGui import QPixmap, QImage, QIcon
 from PySide6.QtCore import Qt, Slot
 
@@ -16,13 +16,13 @@ class AnaPencere(QWidget):
         self.vision = GoruntuIsleyici()
         self.hardware = DonanimYoneticisi()
         self.sistem_aktif = False
-        self.takip_modu = False # Sadece Aşama 2'de True olacak
+        self.takip_modu = False 
+        
         self.setWindowTitle("DART 2026 | GÖREV KONTROL MERKEZİ")
         self.setWindowIcon(QIcon(config.LOGO_YOLU))
         self.setWindowState(Qt.WindowMaximized)
-        # self.mesafe = self.hardware.lidar_distance() 
         
-        # --- STİL (Modern Dark Mode) ---
+        # --- STİL ---
         self.setStyleSheet("""
             QWidget { background-color: #121212; color: #E0E0E0; font-family: 'Segoe UI'; }
             QLabel#Baslik { font-size: 20px; font-weight: bold; color: #00ADB5; }
@@ -36,22 +36,30 @@ class AnaPencere(QWidget):
             QPushButton#Acil { background-color: #D65A31; }
         """)
 
-
-
         # --- DÜZEN (LAYOUT) ---
         ana_layout = QHBoxLayout(self)
         ana_layout.setContentsMargins(15, 15, 15, 15)
         ana_layout.setSpacing(15)
 
-        # 1. SOL: Kamera Alanı
+        # 1. SOL: Kamera ve Dinamik Veriler
         sol_widget = QWidget()
         sol_layout = QVBoxLayout(sol_widget)
         sol_layout.setContentsMargins(0, 0, 0, 0)
 
-        # self.lbl_mesafe = QLabel(f"MESAFE: {self.mesafe:.2f}m")
+        # Dinamik Veri Satırı (Mesafe, X, Y, Hedef)
+        bilgi_layout = QHBoxLayout()
         self.lbl_mesafe = QLabel("MESAFE: 0m")
-        self.lbl_mesafe.setStyleSheet("font-size: 24px; font-weight: bold; color: #00ADB5; margin-bottom: 5px;")
-        sol_layout.addWidget(self.lbl_mesafe)
+        self.lbl_x = QLabel("X: 0")
+        self.lbl_y = QLabel("Y: 0")
+        self.lbl_hedef = QLabel("HEDEF: YOK")
+        
+        bilgi_stili = "font-size: 22px; font-weight: bold; color: #00ADB5; margin-right: 20px;"
+        for lbl in [self.lbl_mesafe, self.lbl_x, self.lbl_y, self.lbl_hedef]:
+            lbl.setStyleSheet(bilgi_stili)
+            bilgi_layout.addWidget(lbl)
+        
+        bilgi_layout.addStretch()
+        sol_layout.addLayout(bilgi_layout)
 
         self.kamera_label = QLabel("Kamera ve Sistem Başlatılıyor...")
         self.kamera_label.setObjectName("Kamera")
@@ -60,14 +68,14 @@ class AnaPencere(QWidget):
         sol_layout.addWidget(self.kamera_label)
         ana_layout.addWidget(sol_widget, 0, Qt.AlignVCenter | Qt.AlignLeft)
 
-        # 2. SAĞ: Kontrol Paneli
+        # 2. SAĞ: Kontrol Paneli ve Logo
         sag_frame = QFrame()
         sag_frame.setObjectName("Panel")
-        sag_frame.setFixedWidth(450) # Paneli daralt (Genişlik ayarı)
+        sag_frame.setFixedWidth(450) 
         sag_layout = QVBoxLayout(sag_frame)
         sag_layout.setContentsMargins(20, 30, 20, 30)
         
-        # Sağ Panel İçeriği
+        # --- LOGO (Orijinal Yerine Geri Geldi) ---
         lbl_logo = QLabel()
         lbl_logo.setAlignment(Qt.AlignCenter)
         pix_logo = QPixmap(config.LOGO_YOLU)
@@ -82,7 +90,6 @@ class AnaPencere(QWidget):
         
         sag_layout.addSpacing(20)
 
-        # Bilgi Etiketleri
         self.lbl_durum = QLabel("DURUM: BEKLEMEDE")
         self.lbl_durum.setStyleSheet("font-size: 16px; color: #FFD369;")
         sag_layout.addWidget(self.lbl_durum)
@@ -91,8 +98,7 @@ class AnaPencere(QWidget):
 
         # Butonlar
         self.btn_baslat = QPushButton("SİSTEMİ BAŞLAT")
-        self.btn_baslat.setMinimumHeight(50)
-        self.btn_baslat.setMinimumHeight(65) # Yüksekliği artır
+        self.btn_baslat.setMinimumHeight(65)
         self.btn_baslat.clicked.connect(self.sistem_tetikle)
         sag_layout.addWidget(self.btn_baslat)
 
@@ -103,34 +109,42 @@ class AnaPencere(QWidget):
         self.btn_asama2 = QPushButton("AŞAMA 2: KİLİTLENME")
         self.btn_asama3 = QPushButton("AŞAMA 3: İMHA")
         
-        # Butonların boyunu uzat (Yükseklik ayarı)
-        self.btn_asama1.setMinimumHeight(65)
-        self.btn_asama2.setMinimumHeight(65)
-        self.btn_asama3.setMinimumHeight(65)
+        for btn in [self.btn_asama1, self.btn_asama2, self.btn_asama3]:
+            btn.setMinimumHeight(65)
+            sag_layout.addWidget(btn)
 
         self.btn_asama1.clicked.connect(lambda: self.asama_degistir(1))
         self.btn_asama2.clicked.connect(lambda: self.asama_degistir(2))
         self.btn_asama3.clicked.connect(lambda: self.asama_degistir(3))
         
-        sag_layout.addWidget(self.btn_asama1)
-        sag_layout.addWidget(self.btn_asama2)
-        sag_layout.addWidget(self.btn_asama3)
-
-        sag_layout.addStretch() # Kalan boşluğu aşağı it
-        ana_layout.addWidget(sag_frame, 1) # Geri kalan alanı kapla
+        sag_layout.addStretch() 
+        ana_layout.addWidget(sag_frame, 1)
 
         # --- THREAD BAŞLATMA ---
-        # Config dosyasındaki ID'yi kullanıyoruz
         self.thread = VideoThread(self.vision, cam_id=config.KAMERA_ID)
         self.thread.goruntu_sinyali.connect(self.goruntu_guncelle)
         self.thread.veri_sinyali.connect(self.veri_isleme)
         self.thread.start()
 
+    @Slot(int, int)
+    def veri_isleme(self, x, y):
+        """Thread'den gelen verileri UI ve Donanıma iletir"""
+        self.lbl_x.setText(f"X: {x}")
+        self.lbl_y.setText(f"Y: {y}")
+        
+        if x != 0 or y != 0:
+            self.lbl_hedef.setText("HEDEF: KİLİTLENDİ")
+            self.lbl_hedef.setStyleSheet("font-size: 22px; font-weight: bold; color: #D65A31;")
+        else:
+            self.lbl_hedef.setText("HEDEF: YOK")
+            self.lbl_hedef.setStyleSheet("font-size: 22px; font-weight: bold; color: #00ADB5;")
+
+        if self.takip_modu:
+            self.hardware.veri_gonder(x, y)
+
     @Slot(QImage)
     def goruntu_guncelle(self, qt_img):
-        """Thread'den gelen görüntüyü ekrana basar"""
         pixmap = QPixmap.fromImage(qt_img)
-        # Görüntüyü etikete sığdır (Orantılı)
         self.kamera_label.setPixmap(pixmap.scaled(
             self.kamera_label.width(), 
             self.kamera_label.height(), 
@@ -138,39 +152,23 @@ class AnaPencere(QWidget):
             Qt.SmoothTransformation
         ))
 
-    @Slot(int, int)
-    def veri_isleme(self, x, y):
-        """Thread'den gelen koordinatları sadece takip modundaysa donanıma ilet"""
-        # self.mesafe = self.hardware.lidar_distance()
-        self.lbl_mesafe.setText(f"MESAFE: {self.mesafe:.2f}m")          
-        if self.takip_modu:
-            # self.mesafe = self.hardware.lidar_distance()
-            self.lbl_mesafe.setText(f"MESAFE: {self.mesafe:.2f}m")      
-            self.hardware.veri_gonder(x, y)
-
     def asama_degistir(self, asama_no):
-        if asama_no == 2:
-            self.takip_modu = True
-            self.lbl_durum.setText("DURUM: HEDEF TAKİBİ AKTİF")
-        else:
-            self.takip_modu = False
-            self.lbl_durum.setText(f"DURUM: AŞAMA {asama_no} SEÇİLDİ")
+        self.takip_modu = (asama_no == 2)
+        durum_metni = {1: "ARAMA MODU", 2: "HEDEF TAKİBİ AKTİF", 3: "İMHA MODU"}
+        self.lbl_durum.setText(f"DURUM: {durum_metni.get(asama_no)}")
 
     def sistem_tetikle(self):
         self.sistem_aktif = not self.sistem_aktif
         if self.sistem_aktif:
             self.btn_baslat.setText("SİSTEMİ DURDUR")
-            self.btn_baslat.setObjectName("Acil") # Kırmızı stil
-            self.btn_baslat.setStyleSheet("background-color: #D65A31;") # Anlık renk değişimi
+            self.btn_baslat.setStyleSheet("background-color: #D65A31;") 
             self.lbl_durum.setText("DURUM: OTONOM AKTİF")
         else:
             self.btn_baslat.setText("SİSTEMİ BAŞLAT")
-            self.btn_baslat.setObjectName("") # Normal stil
             self.btn_baslat.setStyleSheet("") 
             self.lbl_durum.setText("DURUM: MANUEL MOD")
 
     def closeEvent(self, event):
-        """Pencere kapanırken Thread'i durdur"""
         self.thread.stop()
         self.hardware.kapat()
         event.accept()

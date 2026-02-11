@@ -14,7 +14,7 @@ class DonanimYoneticisi:
             rospy.init_node(config.ROS_NODE_NAME, anonymous=True)
             self.x_pub = rospy.Publisher('x_pos_topic', Int32, queue_size=1)
             self.y_pub = rospy.Publisher('y_pos_topic', Int32, queue_size=1)
-            self.msg = rospy.wait_for_message('/tfmini_ros_node/TFmini', Range, timeout=1.0)
+            # self.msg = rospy.wait_for_message('/tfmini_ros_node/TFmini', Range, timeout=1.0)
             self.ros_aktif = True
         except Exception as e:
             print(f"ROS Hatası (Sanal ortamda mısın?): {e}")
