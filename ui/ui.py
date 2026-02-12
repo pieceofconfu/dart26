@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QWidget, QLabel, QVBoxLayout, QHBoxLayout, 
-                               QPushButton, QFrame)
+                               QPushButton, QFrame, QMessageBox)
 from PySide6.QtGui import QPixmap, QImage, QIcon
 from PySide6.QtCore import Qt, Slot
 
@@ -8,6 +8,7 @@ import config
 from core.camera_thread import VideoThread
 from core.vision import GoruntuIsleyici
 from core.hardware import DonanimYoneticisi
+from PySide6.QtGui import QPainter, QBrush, QPainterPath
 
 class AnaPencere(QWidget):
     def __init__(self):
@@ -60,6 +61,7 @@ class AnaPencere(QWidget):
         
         bilgi_layout.addStretch()
         sol_layout.addLayout(bilgi_layout)
+        sol_layout.addSpacing(25)
 
         self.kamera_label = QLabel("Kamera ve Sistem Başlatılıyor...")
         self.kamera_label.setObjectName("Kamera")
@@ -90,11 +92,13 @@ class AnaPencere(QWidget):
         
         sag_layout.addSpacing(20)
 
+
         self.lbl_durum = QLabel("DURUM: BEKLEMEDE")
         self.lbl_durum.setStyleSheet("font-size: 16px; color: #FFD369;")
         sag_layout.addWidget(self.lbl_durum)
 
         sag_layout.addSpacing(30)
+        sol_layout.addSpacing(25)
 
         # Butonlar
         self.btn_baslat = QPushButton("SİSTEMİ BAŞLAT")
@@ -103,7 +107,7 @@ class AnaPencere(QWidget):
         sag_layout.addWidget(self.btn_baslat)
 
         sag_layout.addSpacing(10)
-
+        
         # Aşama Butonları
         self.btn_asama1 = QPushButton("AŞAMA 1: ARAMA")
         self.btn_asama2 = QPushButton("AŞAMA 2: KİLİTLENME")
@@ -125,6 +129,56 @@ class AnaPencere(QWidget):
         self.thread.goruntu_sinyali.connect(self.goruntu_guncelle)
         self.thread.veri_sinyali.connect(self.veri_isleme)
         self.thread.start()
+        
+        # --- ÇIKIŞ BUTONU ---
+        cikis_layout = QHBoxLayout()
+        
+        self.btn_cikis = QPushButton("UYGULAMADAN ÇIK")
+        self.btn_cikis.setFixedWidth(200)
+        self.btn_cikis.setMinimumHeight(120)
+        
+        # Stil (Senin mevcut tasarımına uygun modern kırmızı çerçeve)
+        self.btn_cikis.setStyleSheet("""
+            QPushButton {
+                background-color: #121212;
+                color: #D65A31; 
+                border: 2px solid #393E46;
+                border-radius: 10px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #D65A31;
+                color: white;
+                border: 2px solid #D65A31;
+            }
+        """)
+        
+        # Butonu yeni yazdığımız fonksiyona bağlıyoruz
+        self.btn_cikis.clicked.connect(self.uygulamayi_kapat)
+        
+        cikis_layout.addWidget(self.btn_cikis)
+        cikis_layout.addStretch()
+        sol_layout.addSpacing(10)
+        sol_layout.addLayout(cikis_layout)
+
+    # --- ONAY VE KAPATMA ---
+    def uygulamayi_kapat(self):
+        # Onay Kutusu Oluştur
+        onay = QMessageBox(self)
+        onay.setWindowTitle("Sistem Kapatılıyor")
+        onay.setText("Uygulamadan çıkmak istediğinize emin misiniz?")
+        onay.setInformativeText("Sistem durdurulacak ve bağlantılar kesilecektir.")
+        onay.setIcon(QMessageBox.Question)
+        
+        # Butonları Özelleştir
+        evet_btn = onay.addButton("Evet, Kapat", QMessageBox.YesRole)
+        hayir_btn = onay.addButton("Vazgeç", QMessageBox.NoRole)
+        
+        onay.exec() # Kutuyu göster
+        
+        # Eğer kullanıcı 'Evet'e bastıysa
+        if onay.clickedButton() == evet_btn:
+            self.close() # Bu, senin yazdığın closeEvent'i tetikleyerek thread'i de güvenle kapatır
 
     @Slot(int, int)
     def veri_isleme(self, x, y):
@@ -151,6 +205,22 @@ class AnaPencere(QWidget):
             Qt.KeepAspectRatio, 
             Qt.SmoothTransformation
         ))
+        out_pixmap = QPixmap(pixmap.size())
+        out_pixmap.fill(Qt.transparent) # Arka planı şeffaf yap
+        painter = QPainter(out_pixmap)
+        painter.setRenderHint(QPainter.Antialiasing) # Pürüzsüz kenarlar
+        
+        # Yuvarlak bir yol çiz
+        path = QPainterPath()
+        path.addRoundedRect(0, 0, pixmap.width(), pixmap.height(), 20, 20) # 20px yuvarlama
+        
+        painter.setClipPath(path)
+        painter.drawPixmap(0, 0, pixmap)
+        painter.end()
+
+        self.kamera_label.setPixmap(out_pixmap)
+
+        
 
     def asama_degistir(self, asama_no):
         self.takip_modu = (asama_no == 2)
