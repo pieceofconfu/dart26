@@ -22,6 +22,7 @@ class AnaPencere(QWidget):
         self.hardware = DonanimYoneticisi()
         self.manuel_aktif = False
         self.takip_modu = False 
+        self.bekleme_modu = True
         
         self.setWindowTitle("DART 2026 | GÖREV KONTROL MERKEZİ")
         self.setWindowIcon(QIcon(config.LOGO_YOLU))
@@ -170,6 +171,8 @@ class AnaPencere(QWidget):
             self.hardware.veri_gonder(x, y)
         elif self.manuel_aktif:
             self.hardware.veri_gonder(self.hardware.joy_x, self.hardware.joy_y * -1)
+        elif self.bekleme_modu:
+            self.hardware.veri_gonder(0,0)
 
     @Slot(QImage)
     def goruntu_guncelle(self, qt_img):
@@ -187,6 +190,7 @@ class AnaPencere(QWidget):
 
     def asama_degistir(self, asama_no):
         self.takip_modu = (asama_no == 2)
+        self.bekleme_modu = (asama_no == 4)
         durum_metni = {1: "ARAMA MODU", 2: "HEDEF TAKİBİ AKTİF", 3: "İMHA MODU", 4:"BEKLEMEDE"}
         self.lbl_durum.setText(f"DURUM: {durum_metni.get(asama_no)}")
         
@@ -206,7 +210,9 @@ class AnaPencere(QWidget):
         else:
             self.btn_baslat.setText("MANUEL BAŞLAT")
             self.btn_baslat.setStyleSheet("") 
-            self.lbl_durum.setText("DURUM: OTONOM AKTİF")
+            self.bekleme_modu = True
+            self.lbl_durum.setText("DURUM: BEKLEMEDE")
+
 
     def closeEvent(self, event):
         self.thread.stop()
