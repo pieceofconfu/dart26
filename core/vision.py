@@ -50,6 +50,15 @@ class GoruntuIsleyici:
         return frame, out_x, out_y
 
     def _nisangah_ciz(self, frame, cx, cy):
-        cv2.line(frame, (cx - 20, cy), (cx + 20, cy), (0, 0, 255), 2)
-        cv2.line(frame, (cx, cy - 20), (cx, cy + 20), (0, 0, 255), 2)
-        cv2.circle(frame, (cx, cy), 15, (0, 0, 255), 2)
+        color = (255, 0, 0)  # Beyaz (istersen değiştirebilirsin)
+        thickness = 2
+        gap = 4       # Merkezde boşluk
+        length = 12    # Çizgi uzunluğu
+
+        # Yatay çizgiler (merkezde boşluk var)
+        cv2.line(frame, (cx - length, cy), (cx - gap, cy), color, thickness)
+        cv2.line(frame, (cx + gap, cy), (cx + length, cy), color, thickness)
+
+        # Dikey çizgiler (merkezde boşluk var)
+        cv2.line(frame, (cx, cy - length), (cx, cy - gap), color, thickness)
+        cv2.line(frame, (cx, cy + gap), (cx, cy + length), color, thickness)

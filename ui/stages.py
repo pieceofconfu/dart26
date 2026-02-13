@@ -1,10 +1,10 @@
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QPushButton
 from PySide6.QtCore import Qt
-from core.camera_thread import VideoThread
 
 class AsamaPaneli(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.ana_pencere = parent # ui.py'deki AnaPencere'ye erişmek için
         
         # Layout (Düzen) Ayarları
         self.layout = QVBoxLayout(self)
@@ -14,45 +14,65 @@ class AsamaPaneli(QWidget):
         # Başlık
         self.lbl_baslik = QLabel("GOREV ASAMALARI")
         self.lbl_baslik.setAlignment(Qt.AlignCenter)
-        self.lbl_baslik.setStyleSheet("color: #B3B3B3; font-weight: bold; padding: 5px;")
+        self.lbl_baslik.setStyleSheet("font-weight: bold; padding: 5px;")
         self.layout.addWidget(self.lbl_baslik)
 
         # Aşama Butonlarını Oluştur
-        self.btn_asama1 = self._buton_olustur("ASAMA 1: BASLANGIC")
-        self.btn_asama2 = self._buton_olustur("ASAMA 2: TAKIP")
-        self.btn_asama3 = self._buton_olustur("ASAMA 3: IMHA")
+        self.btn_asama1 = QPushButton("ASAMA 1: BASLANGIC")
+        self.btn_asama2 = QPushButton("ASAMA 2: TAKIP")
+        self.btn_asama3 = QPushButton("ASAMA 3: IMHA")
+        self.btn_asama4 = QPushButton("BEKLEME MODU")
 
-        self.layout.addWidget(self.btn_asama1)
-        self.layout.addWidget(self.btn_asama2)
-        self.layout.addWidget(self.btn_asama3)
+        # Butonları Listeye ekle ve ilk stillerini ver
+        for btn in [self.btn_asama1, self.btn_asama2, self.btn_asama3, self.btn_asama4]:
+            btn.setMinimumHeight(65)
+            btn.setStyleSheet("border-radius: 5px;")
+            self.layout.addWidget(btn)
+
+        # Tıklama bağlantıları
+        self.btn_asama1.clicked.connect(self.asama1_tiklandi)
+        self.btn_asama2.clicked.connect(self.asama2_tiklandi)
+        self.btn_asama3.clicked.connect(self.asama3_tiklandi)
+        self.btn_asama4.clicked.connect(self.asama4_tiklandi)
         
         self.layout.addStretch()
-    
-    def _buton_olustur(self, yazi):
-        btn = QPushButton(text=yazi)
-        # PySide6 Stil Tanımları (Kivy stiline benzer açık renk)
-        btn.setStyleSheet("""
-            QPushButton {
-                background-color: #E6E6E6; 
-                color: #333333;
-                border-radius: 5px;
-                padding: 8px;
-                border: none;
-            }
-            QPushButton:hover {
-                background-color: #D0D0D0;
-            }
-        """)
-        btn.clicked.connect(lambda: self.asama_tiklandi(yazi))
-        return btn
 
-    def asama_tiklandi(self, text):
-        print(f"{text} Seçildi.")
-        if "ASAMA 2" in text:
-            self.stage_2()
-            self.btn_asama2.setText("TAKIP AKTIF...")
-            self.btn_asama2.setStyleSheet("background-color: #4CAF50; color: white; padding: 8px;")
-            
-    def stage_2():
-        pass
-        
+    def stilleri_sifirla(self):
+        """Tüm butonları eski gri haline döndürür"""
+        self.btn_asama1.setStyleSheet("border-radius: 5px;")
+        self.btn_asama2.setStyleSheet("border-radius: 5px;")
+        self.btn_asama3.setStyleSheet("border-radius: 5px;")
+        self.btn_asama4.setStyleSheet("border-radius: 5px;")     
+        self.btn_asama1.setText("ASAMA 1: BASLANGIC")
+        self.btn_asama2.setText("ASAMA 2: TAKIP")
+        self.btn_asama3.setText("ASAMA 3: IMHA")
+        self.btn_asama4.setText("BEKLEME MODU")
+
+
+    def asama1_tiklandi(self):
+        self.stilleri_sifirla()
+        self.btn_asama1.setStyleSheet("background-color: #D65A31; color: white; border-radius: 5px; font-weight: bold;") 
+        self.btn_asama1.setText("BASLANGIC AKTIF...")
+        if self.ana_pencere:
+            self.ana_pencere.asama_degistir(1)
+
+    def asama2_tiklandi(self):
+        self.stilleri_sifirla()
+        self.btn_asama2.setStyleSheet("background-color: #D65A31; color: white; border-radius: 5px; font-weight: bold;") 
+        self.btn_asama2.setText("TAKIP AKTIF...")
+        if self.ana_pencere:
+            self.ana_pencere.asama_degistir(2)
+
+    def asama3_tiklandi(self):
+        self.stilleri_sifirla()
+        self.btn_asama3.setStyleSheet("background-color: #D65A31; color: white; border-radius: 5px; font-weight: bold;") 
+        self.btn_asama3.setText("IMHA AKTIF...")
+        if self.ana_pencere:
+            self.ana_pencere.asama_degistir(3)
+    
+    def asama4_tiklandi(self):
+        self.stilleri_sifirla()
+        self.btn_asama4.setStyleSheet("background-color: #D65A31; color: white; border-radius: 5px; font-weight: bold;") 
+        self.btn_asama4.setText("BEKLEME MODU AKTIF")
+        if self.ana_pencere:
+            self.ana_pencere.asama_degistir(4)
