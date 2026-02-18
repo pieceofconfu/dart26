@@ -168,7 +168,7 @@ class AnaPencere(QWidget):
             self.lbl_hedef.setStyleSheet("font-size: 22px; font-weight: bold; color: #00ADB5;")
 
         if self.takip_modu:
-            self.hardware.veri_gonder(x, y)
+            self.hardware.veri_gonder(x * -1, y)
         elif self.manuel_aktif:
             self.hardware.veri_gonder(self.hardware.joy_x, self.hardware.joy_y * -1)
         elif self.bekleme_modu:

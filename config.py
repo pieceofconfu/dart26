@@ -7,7 +7,7 @@ MODEL_YOLU = '/home/merve/Desktop/dart2026/best.pt'
 LOGO_YOLU = '/home/merve/Desktop/dart2026/logo.png'
 
 # Serial Port & ROS
-SERI_PORT = '/dev/ttyACM0'
+SERI_PORT = '/dev/ttyACM1'
 BAUD_RATE = 9600
 ROS_NODE_NAME = 'yolov8_kivy_hybrid'
 
