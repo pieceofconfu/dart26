@@ -8,3 +8,6 @@ Uno kodunda beklenmedik crashları yok etmek için koyduğumuz gecikmeleri minim
 
 
 arduino kodları güncellendi rapor geliştirildi delay azaldı
+
+
+pikselden mesafe kodunu yazdım aralığı tahmin eder kusursuz tahminde zayıf geliştirilmesi gerek ancak olacak gibi fov derece gibi hesaplamaları düzgün yapınca olur. Belki internette iyi çalışan hazır bir kod vardır
