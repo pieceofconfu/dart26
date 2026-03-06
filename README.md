@@ -7,7 +7,7 @@ arduino unodaki saçma sorunlarla uğraştım içindeki kodun aynısını attım
 Uno kodunda beklenmedik crashları yok etmek için koyduğumuz gecikmeleri minimuma indirerek test yaptık, sistem hızlı tepki verdi ancak osilasyon başladı. Aşama butonlarının olası buglarını kaldırdım, çıkış butonu ekledim, joystick kontrolü ve manuel modu ekledim aynı zamanda entegrasyonunu sağladım. Joystick kodunun hassaslığı için hassas kontrol ve limit deadzone bölgesi ekledim. Kendi kendine hareket etme sorunu yok oldu.  
 
 
-arduino kodları güncellendi rapor geliştirildi delay azaldı
+arduino kodları güncellendi rapor geliştirildi delay azald
 
 
 pikselden mesafe kodunu yazdım aralığı tahmin eder kusursuz tahminde zayıf geliştirilmesi gerek ancak olacak gibi fov derece gibi hesaplamaları düzgün yapınca olur. Belki internette iyi çalışan hazır bir kod vardır
