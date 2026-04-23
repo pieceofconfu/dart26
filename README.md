@@ -11,3 +11,5 @@ arduino kodları güncellendi rapor geliştirildi delay azald
 
 
 pikselden mesafe kodunu yazdım aralığı tahmin eder kusursuz tahminde zayıf geliştirilmesi gerek ancak olacak gibi fov derece gibi hesaplamaları düzgün yapınca olur. Belki internette iyi çalışan hazır bir kod vardır
+
+ubuntu 22.04 + ROS2 Humble geçildi. CUDA 12.6, Cudnn, Torch ve Tensor RT kuruldu. Ancak 5050 ekran kartı mimarisi ile CUDA 12.6 Uyumsuz olduğundan 13.0 versiyonu tekrar kuruldu. Bu sayede her şey iyi çalıştı. Arduino ve gerekli kodlar ROS2 ye uygun hale getirildi ve haberleşme sağlandı. Micro ROS2 kütüphanesi ESP 32, Raspberry PI pico, STM32 gibi kartlarla uyumluymuş leonardoya kod yükleyemedim bile sonrasında ESP ile haberleşmeyi sağladım.
