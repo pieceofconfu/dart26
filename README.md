@@ -11,3 +11,6 @@ arduino kodları güncellendi rapor geliştirildi delay azald
 
 
 pikselden mesafe kodunu yazdım aralığı tahmin eder kusursuz tahminde zayıf geliştirilmesi gerek ancak olacak gibi fov derece gibi hesaplamaları düzgün yapınca olur. Belki internette iyi çalışan hazır bir kod vardır
+
+pikselden mesafe tahmini bayağı iyi çalışıyor şu an güncelleyip yükledim
+
