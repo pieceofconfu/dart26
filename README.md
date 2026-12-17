@@ -1,170 +1,170 @@
 # dart26
 
-**dart26**, kamera görüntüsü üzerinden **YOLOv8** ile gerçek zamanlı hedef tespiti yapan ve **ROS 1**, **CAN Bus (MCP2515)** ve **Arduino** tabanlı step motor sürücüleri aracılığıyla iki eksenli (X/Y - Pan/Tilt) otonom ve manuel takip gerçekleştiren bir kontrol sistemidir.
+**dart26** is a real-time two-axis (X/Y — Pan/Tilt) autonomous and manual target-tracking control system combining **YOLOv8** computer vision, **ROS 1**, **CAN Bus (MCP2515)**, and **Arduino** stepper motor drivers.
 
 ---
 
-## Sistem Mimarisi
+## System Architecture
 
-Sistem üç ana katmandan oluşur:
+The system is organized into three layers:
 
-1. **Görüntü İşleme ve Kontrol Katmanı (Bilgisayar / Python + ROS 1):** Kameradan alınan görüntüde YOLOv8 ile hedef tespiti yapılır; hedefin ekran merkezine göre piksel hatası, kamera görüş açısı (FOV) ve motor adım çözünürlüğü kullanılarak X ve Y adım farklarına (delta step) dönüştürülür ve ROS üzerinden yayınlanır. İsteğe bağlı olarak Kivy arayüzü ile otonom ve joystick tabanlı manuel mod arasında geçiş yapılabilir.
-2. **ROS – CAN Bus Köprüsü ve Kontrol Paneli (`uno/uno.ino`):** `rosserial` üzerinden ROS başlıklarını dinler, X/Y/Shot komutlarını CAN Bus hattına aktarır ve fiziksel buton/anahtar durumlarını ROS ağına yayınlar.
-3. **Eksen Motor Sürücüleri (`eksen_x_erim_yeni.ino`, `eksen_y_erim_yeni.ino`):** CAN Bus üzerinden kendi eksenlerine ait adım komutlarını okuyarak step motorları yön ve adım sinyalleriyle sürer.
+1. **Computer Vision & Control Layer (Host PC / Python + ROS 1):** Detects targets from a live camera stream using YOLOv8, converts pixel offsets from the frame center into angular and step deltas using camera FOV and motor step resolution, and publishes commands over ROS. An optional Kivy GUI enables switching between autonomous tracking and serial joystick manual control.
+2. **ROS–CAN Bus Bridge & Control Panel (`uno/uno.ino`):** Subscribes to ROS topics via `rosserial`, forwards X/Y/Shot commands onto the CAN Bus, and publishes physical panel button and switch states back to ROS.
+3. **Axis Motor Controllers (`eksen_x_erim_yeni.ino`, `eksen_y_erim_yeni.ino`):** Dedicated Arduino nodes listening to their assigned CAN IDs to drive pan and tilt stepper motors via direction and step signals.
 
 ```mermaid
 flowchart LR
-    CAM["Kamera (VideoCapture 2)"] --> PY["Python / ROS Düğümü (YOLOv8 / Kivy UI)"]
-    JOY["Joystick (Seri Port /dev/ttyACM0)"] -.->|"Manuel Mod (interface_within)"| PY
+    CAM["Camera (VideoCapture 2)"] --> PY["Python / ROS Node (YOLOv8 / Kivy UI)"]
+    JOY["Joystick (Serial /dev/ttyACM0)"] -.->|"Manual Mode (interface_within)"| PY
     PY -->|"ROS: x_pos_topic, y_pos_topic (Int32)"| UNO["Arduino Uno (uno.ino - rosserial 57600)"]
-    BTN["Fiziksel Butonlar (Pin 5-9)"] --> UNO
+    BTN["Physical Buttons (Pins D5-D9)"] --> UNO
     UNO -->|"ROS: button_data*, new_*_pos_topic"| PY
-    UNO -->|"CAN 0x123 (X) - 125 kbps"| AX["Arduino X Ekseni (eksen_x_erim_yeni.ino)"]
-    UNO -->|"CAN 0x122 (Y) - 125 kbps"| AY["Arduino Y Ekseni (eksen_y_erim_yeni.ino)"]
-    UNO -->|"CAN 0x124 (Shot) - 125 kbps"| SHOT["Atış / Tetik Birimi (Harici Alıcı)"]
-    AX --> MX["X Step Motoru"]
-    AY --> MY["Y Step Motoru"]
+    UNO -->|"CAN 0x123 (X) - 125 kbps"| AX["Arduino X Axis (eksen_x_erim_yeni.ino)"]
+    UNO -->|"CAN 0x122 (Y) - 125 kbps"| AY["Arduino Y Axis (eksen_y_erim_yeni.ino)"]
+    UNO -->|"CAN 0x124 (Shot) - 125 kbps"| SHOT["Firing / Trigger Unit (External Receiver)"]
+    AX --> MX["X Stepper Motor"]
+    AY --> MY["Y Stepper Motor"]
 ```
 
 ---
 
-## Depo Yapısı
+## Repository Structure
 
-| Dosya | Platform / Dil | Görevi |
+| File | Platform / Language | Responsibility |
 | :--- | :--- | :--- |
-| `abovsade.py` | Python (ROS, OpenCV, Ultralytics) | Filtresiz, doğrudan piksel → derece → adım dönüşümü yapan temel otonom takip betiği. |
-| `abovpid.py` | Python (ROS, OpenCV, Ultralytics) | Salınımı azaltmak için adım hatası üzerinde PD (Oransal-Türev) kontrolü uygulayan otonom takip betiği. |
-| `abov.py` | Python (ROS, OpenCV, Ultralytics) | OpenCV Kalman Filtresi, agresiflik katsayısı (`K_A`) ve Y ekseni ölü bölge (dead band) içeren otonom takip betiği. |
-| `interface_within` | Python (Kivy, ROS, PySerial, Ultralytics) | Canlı kamera görüntüsü, nişangâh (crosshair), otonom/manuel mod geçişi ve seri port joystick desteği sunan GUI uygulaması (uzantısız Python dosyası). |
-| `uno/uno.ino` | Arduino (C++ / `rosserial` / `mcp2515`) | ROS ile CAN Bus arasında köprü kuran ve 5 fiziksel butonu okuyup ROS'a yayınlayan merkez düğüm. |
-| `eksen_x_erim_yeni.ino` | Arduino (C++ / `mcp2515`) | CAN ID `0x123` mesajlarını okuyarak X ekseni step motorunu süren kontrolcü. |
-| `eksen_y_erim_yeni.ino` | Arduino (C++ / `mcp2515`) | CAN ID `0x122` mesajlarını okuyarak Y ekseni step motorunu süren kontrolcü. |
+| `abovsade.py` | Python (ROS, OpenCV, Ultralytics) | Baseline unfiltered autonomous tracker performing direct pixel → degree → step conversion. |
+| `abovpid.py` | Python (ROS, OpenCV, Ultralytics) | Autonomous tracker applying PD (Proportional-Derivative) control on step error to dampen oscillation. |
+| `abov.py` | Python (ROS, OpenCV, Ultralytics) | Autonomous tracker featuring an OpenCV Kalman Filter, aggressiveness gain (`K_A`), and Y-axis dead band. |
+| `interface_within` | Python (Kivy, ROS, PySerial, Ultralytics) | Hybrid GUI application with live camera feed, crosshair overlay, autonomous/manual switching, and serial joystick support (extensionless Python script). |
+| `uno/uno.ino` | Arduino (C++ / `rosserial` / `mcp2515`) | Central ROS-to-CAN Bus bridge that also reads 5 physical panel inputs and publishes them to ROS. |
+| `eksen_x_erim_yeni.ino` | Arduino (C++ / `mcp2515`) | X-axis stepper controller subscribed to CAN ID `0x123`. |
+| `eksen_y_erim_yeni.ino` | Arduino (C++ / `mcp2515`) | Y-axis stepper controller subscribed to CAN ID `0x122`. |
 
 ---
 
-## Python Takip Betiklerinin Karşılaştırması
+## Comparison of Python Tracking Scripts
 
-Tüm Python takip betikleri kamera görüntüsünü yatayda aynalar (`cv2.flip(frame, 1)`), yalnızca tespit edilen ilk hedefi (`boxes[0]`) takip eder ve `1600 adım / 360°` (`≈ 4.4444 adım/derece`) oranını kullanır.
+All Python tracking nodes mirror the incoming camera frame horizontally (`cv2.flip(frame, 1)`), track the first detected bounding box (`boxes[0]`), and convert angles using `1600 steps / 360°` (`≈ 4.4444 steps/degree`).
 
-| Özellik | `abovsade.py` | `abovpid.py` | `abov.py` | `interface_within` |
+| Feature | `abovsade.py` | `abovpid.py` | `abov.py` | `interface_within` |
 | :--- | :--- | :--- | :--- | :--- |
-| **Kontrol Yöntemi** | Doğrudan oransal | PD (`KP=0.1875`, `KD=0.375`) | Kalman Filtresi (`Q=0.001`, `R=0.04`) + `K_A=1.65` | Otonom (doğrudan) + Manuel (Joystick) |
-| **Yatay / Dikey FOV** | `25.0°` / `8.0°` | `30.0°` / `10.0°` | `25.0°` / `8.0°` | `25.0°` / `8.0°` |
-| **Ölü Bölge (Dead Band)** | Yok | Yok | Y ekseninde `0.20°` | Yok |
-| **Arayüz** | OpenCV penceresi | OpenCV penceresi | OpenCV penceresi | Kivy GUI + Crosshair |
-| **ROS Düğüm Adı** | `yolov8_adim_yayinci` | `yolov8_adim_yayinci` | `yolov8_adim_yayinci` | `yolov8_kivy_hybrid` |
-| **Ek ROS Yayınları** | — | — | `kalman_x_topic`, `kalman_y_topic` (`Float32`) | — |
+| **Control Law** | Direct proportional | PD (`KP=0.1875`, `KD=0.375`) | Kalman Filter (`Q=0.001`, `R=0.04`) + `K_A=1.65` | Autonomous (direct) + Manual (Joystick) |
+| **Horizontal / Vertical FOV** | `25.0°` / `8.0°` | `30.0°` / `10.0°` | `25.0°` / `8.0°` | `25.0°` / `8.0°` |
+| **Dead Band** | None | None | `0.20°` on Y axis | None |
+| **Interface** | OpenCV window | OpenCV window | OpenCV window | Kivy GUI + Crosshair |
+| **ROS Node Name** | `yolov8_adim_yayinci` | `yolov8_adim_yayinci` | `yolov8_adim_yayinci` | `yolov8_kivy_hybrid` |
+| **Additional ROS Topics** | — | — | `kalman_x_topic`, `kalman_y_topic` (`Float32`) | — |
 
-### `interface_within` (Kivy Hibrit Arayüz) Detayları
-- **Otonom Mod (`SISTEMI AC`):** 30 FPS döngüsünde YOLOv8 ile hedef merkezini bulur ve adım komutlarını `x_pos_topic` / `y_pos_topic` üzerinden yayınlar.
-- **Manuel Mod (Varsayılan):** Arka plandaki seri port iş parçacığı (`/dev/ttyACM0`, `9600` baud) üzerinden gelen sayısal joystick verilerini düzenli ifade (`\d+`) ile ayrıştırır ve `(ham_deger - 50) / 10` formülüyle tam sayı adım komutuna dönüştürerek yayınlar.
-- **Aşama Butonları:** Sağ panelde yer alan `ASAMA 1`, `ASAMA 2` ve `ASAMA 3` butonları arayüzde tanımlıdır ancak henüz bir işlev bağlanmamıştır.
+### `interface_within` (Kivy Hybrid GUI) Details
+- **Autonomous Mode (`SISTEMI AC`):** Runs YOLOv8 at 30 FPS to compute target center offsets and publishes step commands on `x_pos_topic` / `y_pos_topic`.
+- **Manual Mode (Default):** A background serial thread (`/dev/ttyACM0`, `9600` baud) parses numeric joystick values via regex (`\d+`) and converts them to signed integer step commands via `(raw_value - 50) / 10`.
+- **Stage Buttons:** `ASAMA 1`, `ASAMA 2`, and `ASAMA 3` buttons are laid out in the right panel as placeholders for future mission-stage bindings.
 
 ---
 
-## Haberleşme Protokolleri ve Donanım Bağlantıları
+## Communication Protocols & Hardware Pinout
 
-### ROS Başlıkları (Topics)
+### ROS Topics
 
-| Topic | Mesaj Tipi | Yön (`uno/uno.ino` açısından) | Açıklama |
+| Topic | Message Type | Direction (relative to `uno/uno.ino`) | Description |
 | :--- | :--- | :--- | :--- |
-| `x_pos_topic` | `std_msgs/Int32` | Abone (Subscribe) | X ekseni işaretli adım farkı komutu |
-| `y_pos_topic` | `std_msgs/Int32` | Abone (Subscribe) | Y ekseni işaretli adım farkı komutu |
-| `shot_topic` | `std_msgs/Int32` | Abone (Subscribe) | Atış / tetik komutu |
-| `new_x_pos_topic` | `std_msgs/Int32` | Yayın (Publish) | Arduino'nun aldığı X değerinin geri bildirimi |
-| `new_y_pos_topic` | `std_msgs/Int32` | Yayın (Publish) | Arduino'nun aldığı Y değerinin geri bildirimi |
-| `kalman_x_topic` / `kalman_y_topic` | `std_msgs/Float32` | Python (`abov.py`) Yayını | Kalman filtresinden geçen X/Y açı hataları |
-| `button_data` | `std_msgs/Int32` | Yayın (Publish) | Pin 8 (Acil) yükselen kenarda `3` gönderir |
-| `button_data_1` | `std_msgs/Int32` | Yayın (Publish) | Pin 5 (Sağ üst) yükselen kenarda `10` gönderir |
-| `button_data_2` | `std_msgs/Int32` | Yayın (Publish) | Pin 6 (Orta üst) yükselen kenarda `20` gönderir |
-| `button_data_3` | `std_msgs/Int32` | Yayın (Publish) | Pin 7 (Sol üst) yükselen kenarda `30` gönderir |
-| `button_data_4` | `std_msgs/Int32` | Yayın (Publish) | Pin 9 (Anahtar) yükselen kenarda `40`, düşen kenarda `50` gönderir |
+| `x_pos_topic` | `std_msgs/Int32` | Subscribe | Signed X-axis step delta command |
+| `y_pos_topic` | `std_msgs/Int32` | Subscribe | Signed Y-axis step delta command |
+| `shot_topic` | `std_msgs/Int32` | Subscribe | Firing / trigger command |
+| `new_x_pos_topic` | `std_msgs/Int32` | Publish | Feedback echo of received X step value |
+| `new_y_pos_topic` | `std_msgs/Int32` | Publish | Feedback echo of received Y step value |
+| `kalman_x_topic` / `kalman_y_topic` | `std_msgs/Float32` | Published by Python (`abov.py`) | Kalman-filtered X/Y angular errors |
+| `button_data` | `std_msgs/Int32` | Publish | Pin D8 (Emergency) sends `3` on rising edge |
+| `button_data_1` | `std_msgs/Int32` | Publish | Pin D5 (Top-right) sends `10` on rising edge |
+| `button_data_2` | `std_msgs/Int32` | Publish | Pin D6 (Top-center) sends `20` on rising edge |
+| `button_data_3` | `std_msgs/Int32` | Publish | Pin D7 (Top-left) sends `30` on rising edge |
+| `button_data_4` | `std_msgs/Int32` | Publish | Pin D9 (Key switch) sends `40` on rising edge, `50` on falling edge |
 
-### CAN Bus Protokolü (`125 kbps`)
+### CAN Bus Protocol (`125 kbps`)
 
-| CAN ID | Uzunluk (DLC) | Veri Formatı | Açıklama |
+| CAN ID | Length (DLC) | Data Format | Description |
 | :--- | :--- | :--- | :--- |
-| `0x123` | `2` byte | Big-endian işaretli `int16_t` | X ekseni adım komutu (`+`: Sola / `LOW`, `-`: Sağa / `HIGH`, `0`: Dur) |
-| `0x122` | `2` byte | Big-endian işaretli `int16_t` | Y ekseni adım komutu (`+`: Yukarı / `LOW`, `-`: Aşağı / `HIGH`, `0`: Dur) |
-| `0x124` | `1` byte | `uint8_t` (`shot & 0xFF`) | Atış / tetik komutu |
+| `0x123` | `2` bytes | Big-endian signed `int16_t` | X-axis step command (`+`: Left / `LOW`, `-`: Right / `HIGH`, `0`: Stop) |
+| `0x122` | `2` bytes | Big-endian signed `int16_t` | Y-axis step command (`+`: Up / `LOW`, `-`: Down / `HIGH`, `0`: Stop) |
+| `0x124` | `1` byte | `uint8_t` (`shot & 0xFF`) | Firing / trigger command |
 
-### Arduino Pin Şeması
+### Arduino Pinout
 
-| Kart / Kod | Pin | İşlev |
+| Board / Sketch | Pin | Function |
 | :--- | :--- | :--- |
-| **`uno/uno.ino`** | `D5`, `D6`, `D7`, `D8`, `D9` | Sırasıyla sağ üst, orta üst, sol üst, acil ve anahtar girişleri (`INPUT_PULLUP`) |
-| **`uno/uno.ino`** | `D10` (+ SPI) | MCP2515 CAN Bus modülü CS pini |
-| **`eksen_x_erim_yeni.ino`** / **`eksen_y_erim_yeni.ino`** | `D8` | Step motor sürücü yön pini (`dirPin`) |
-| **`eksen_x_erim_yeni.ino`** / **`eksen_y_erim_yeni.ino`** | `D9` | Step motor sürücü adım pini (`stepPin`) |
-| **`eksen_x_erim_yeni.ino`** / **`eksen_y_erim_yeni.ino`** | `D10` (+ SPI) | MCP2515 CAN Bus modülü CS pini |
+| **`uno/uno.ino`** | `D5`, `D6`, `D7`, `D8`, `D9` | Top-right, top-center, top-left, emergency, and switch inputs (`INPUT_PULLUP`) |
+| **`uno/uno.ino`** | `D10` (+ SPI) | MCP2515 CAN Bus module CS pin |
+| **`eksen_x_erim_yeni.ino`** / **`eksen_y_erim_yeni.ino`** | `D8` | Stepper driver direction pin (`dirPin`) |
+| **`eksen_x_erim_yeni.ino`** / **`eksen_y_erim_yeni.ino`** | `D9` | Stepper driver step pulse pin (`stepPin`) |
+| **`eksen_x_erim_yeni.ino`** / **`eksen_y_erim_yeni.ino`** | `D10` (+ SPI) | MCP2515 CAN Bus module CS pin |
 
 ---
 
-## Gereksinimler
+## Requirements
 
-### Bilgisayar (Ubuntu / ROS 1 Ortamı)
-- **ROS 1** (ör. ROS Noetic) ve `rosserial_python`
-- **Python 3** paketleri:
+### Host PC (Ubuntu / ROS 1)
+- **ROS 1** (e.g., ROS Noetic) and `rosserial_python`
+- **Python 3** packages:
   - `opencv-python`
   - `ultralytics` (YOLOv8)
   - `numpy`
   - `rospy` / `std_msgs`
-  - `kivy` ve `pyserial` (yalnızca `interface_within` için)
-- Eğitilmiş YOLOv8 ağırlık dosyası (`best.pt`)
+  - `kivy` and `pyserial` (for `interface_within` only)
+- Trained YOLOv8 weights file (`best.pt`)
 
-### Arduino Tarafı
-- `rosserial_arduino` (`ros.h`, `std_msgs/Int32.h`) — `uno/uno.ino` için
-- `autowp/arduino-mcp2515` (`mcp2515.h`) ve dahili `SPI.h` kütüphanesi — tüm `.ino` dosyaları için
+### Arduino Side
+- `rosserial_arduino` (`ros.h`, `std_msgs/Int32.h`) — for `uno/uno.ino`
+- `autowp/arduino-mcp2515` (`mcp2515.h`) and built-in `SPI.h` — for all `.ino` sketches
 
 ---
 
-## Kurulum ve Çalıştırma
+## Setup & Running
 
-### 1. Dosya Yollarını ve Donanım Ayarlarını Güncelleyin
-Çalıştırmak istediğiniz Python dosyasında aşağıdaki sabitleri kendi sisteminize göre düzenleyin:
-- `MODEL_YOLU`: Varsayılan `/home/merve/Music/best.pt`
-- `LOGO_YOLU` (`interface_within`): Varsayılan `/home/merve/Music/logo.png`
-- `cv2.VideoCapture(2)`: Bağlı kameranın indeks numarası (`0`, `1`, `2` vb.)
-- `SERI_PORT` (`interface_within`): Joystick bağlı seri port (varsayılan `/dev/ttyACM0`)
+### 1. Configure Paths and Hardware Indices
+Update the following constants in the Python script you plan to run:
+- `MODEL_YOLU`: Default `/home/merve/Music/best.pt`
+- `LOGO_YOLU` (`interface_within`): Default `/home/merve/Music/logo.png`
+- `cv2.VideoCapture(2)`: Connected camera device index (`0`, `1`, `2`, etc.)
+- `SERI_PORT` (`interface_within`): Joystick serial port (default `/dev/ttyACM0`)
 
-### 2. Arduino Kodlarını Yükleyin
-- Merkez köprü Arduino'suna `uno/uno.ino`
-- Yatay eksen sürücü Arduino'suna `eksen_x_erim_yeni.ino`
-- Dikey eksen sürücü Arduino'suna `eksen_y_erim_yeni.ino`
+### 2. Flash the Arduino Boards
+- Central bridge Arduino: `uno/uno.ino`
+- Horizontal axis driver Arduino: `eksen_x_erim_yeni.ino`
+- Vertical axis driver Arduino: `eksen_y_erim_yeni.ino`
 
-### 3. ROS ve Takip Yazılımını Başlatın
+### 3. Launch ROS and the Tracking Node
 
-1. **ROS Master'ı başlatın:**
+1. **Start ROS Master:**
    ```bash
    roscore
    ```
-2. **Merkez Arduino için `rosserial` bağlantısını başlatın** (portu kendi cihazınıza göre değiştirin):
+2. **Start `rosserial` for the bridge Arduino** (adjust the port to match your device):
    ```bash
    rosrun rosserial_python serial_node.py _port:=/dev/ttyUSB0 _baud:=57600
    ```
-3. **İstediğiniz takip betiğini veya Kivy arayüzünü çalıştırın:**
+3. **Run the desired tracking script or Kivy hybrid GUI:**
    ```bash
-   # Temel takip
+   # Baseline direct tracker
    python3 abovsade.py
 
-   # PD kontrollü takip
+   # PD-controlled tracker
    python3 abovpid.py
 
-   # Kalman filtreli takip
+   # Kalman-filtered tracker
    python3 abov.py
 
-   # Kivy hibrit (Otonom / Manuel) arayüzü
+   # Kivy hybrid (Autonomous / Manual) GUI
    python3 interface_within
    ```
 
-OpenCV tabanlı betiklerde çıkmak için pencere aktifken **`q`** tuşuna basın.
+In OpenCV-based scripts, press **`q`** while the preview window is focused to exit.
 
 ---
 
-## Bilinen Notlar ve Geliştirme Önerileri
+## Known Notes & Improvement Ideas
 
-- **Model dosyası depoda yer almaz:** `best.pt` ağırlık dosyası ve `logo.png` görseli yerel makinede ayrı olarak bulundurulmalı veya göreceli yol/çevre değişkeni ile yapılandırılmalıdır.
-- **Dosya uzantısı:** `interface_within` dosyası Python kodu içerdiği için bakım kolaylığı açısından `interface_within.py` olarak yeniden adlandırılabilir.
-- **Kalman çift tahmin çağrısı (`abov.py`):** Döngü içinde `kalman_filter.predict()` art arda iki kez (satır 99 ve 100) çağrılmaktadır; tek çağrıya indirilmesi filtre dinamiğini daha tutarlı hale getirecektir.
-- **Adım motoru zamanlaması (`eksen_x_erim_yeni.ino` / `eksen_y_erim_yeni.ino`):** `STEP_INTERVAL_US = 500` olarak tanımlanmıştır; ancak adım darbesi içinde toplam `600 µs` (`2 × delayMicroseconds(300)`) bekleme bulunduğundan fiili adım periyodu yaklaşık `1100 µs` (~900 adım/sn) olmaktadır.
-- **Eksik alıcı düğümü:** `uno/uno.ino`, `shot_topic` üzerinden gelen veriyi CAN ID `0x124` ile yayınlamaktadır; ancak depoda bu ID'yi dinleyen atış/tetik sürücü kodu bulunmamaktadır.
+- **Model weights excluded from Git:** `best.pt` and `logo.png` must be stored locally or configured via relative paths/environment variables.
+- **File extension:** Renaming `interface_within` to `interface_within.py` would make IDE and tooling discovery cleaner.
+- **Duplicate Kalman predict call (`abov.py`):** `kalman_filter.predict()` is called twice consecutively inside the main loop (lines 99–100); consolidating to a single call will keep filter dynamics consistent.
+- **Stepper pulse timing (`eksen_x_erim_yeni.ino` / `eksen_y_erim_yeni.ino`):** `STEP_INTERVAL_US` is set to `500`, while each pulse includes `600 µs` (`2 × delayMicroseconds(300)`), resulting in an effective step period of ~`1100 µs` (~900 steps/sec).
+- **External trigger receiver:** `uno/uno.ino` transmits `shot_topic` payloads on CAN ID `0x124`, while the corresponding receiver firmware is maintained separately outside this repository.
